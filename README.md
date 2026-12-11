@@ -27,9 +27,9 @@ Early. This build has:
 The chat archive, a console, Bedrock players, mods and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).
 
-The server features are tested against a real Docker Engine up to the point where the
-Minecraft image downloads the game. A full start on a home network is the first thing to
-check on a new install: see [docs/operations.md](docs/operations.md).
+The server features are tested against a real Docker Engine with Paper 1.21.4: a full
+start, the allow list and operator sync, stop, delete and purge. A short checklist for a
+new install is in [docs/operations.md](docs/operations.md).
 
 ## Quick start
 

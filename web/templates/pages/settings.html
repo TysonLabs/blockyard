@@ -68,7 +68,7 @@
       <input type="checkbox" name="allow_partial_chat" value="1" class="mt-0.5 size-4 rounded border-slate-300 accent-emerald-600" {{if $d.S.AllowPartialChat}}checked{{end}}>
       <span>Allow Fabric and Vanilla servers.</span>
     </label>
-    <p class="field-help">Paper writes public chat and private messages (/msg, /tell) to the server log. Fabric and Vanilla write public chat; whether they write private messages is not verified. Leave this off to keep every server on Paper.</p>
+    <p class="field-help">Paper writes public chat and private messages (/msg, /tell) to the server log. Fabric and Vanilla write public chat only: their private messages are not in the log. Leave this off to keep every server on Paper.</p>
     <div>
       <label for="image" class="field-label">Container image</label>
       <input id="image" name="image" type="text" value="{{$d.S.Image}}" class="field font-mono" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required>

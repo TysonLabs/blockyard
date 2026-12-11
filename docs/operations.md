@@ -78,7 +78,7 @@ log with the old and the new value.
 | Most memory for one server | 4096 MB | The Java heap. The container may use a quarter more plus 512 MB |
 | First port, number of ports | 25565, 10 | Each new server gets the lowest free TCP port of this range |
 | Address for friends | empty | Shown on the server pages. Display only |
-| Allow Fabric and Vanilla servers | off | Paper logs private messages; for the other types that is not verified |
+| Allow Fabric and Vanilla servers | off | Paper logs private messages (`/msg`, `/tell`, `/w`). Fabric and Vanilla do not (tested on 1.21.4) |
 | Container image | `itzg/minecraft-server:stable` | The image every server runs |
 
 Lowering a limit never stops or changes an existing server. It applies to the next start,
@@ -125,8 +125,8 @@ the limits.
 
 ### First server on a new install
 
-This build's start-up is tested against Docker up to the image's download of the game.
-Check these once on your own network:
+Start, the allow-list sync, stop, delete and purge are tested with Paper 1.21.4 on Docker
+Engine 29. Check these once on your own host and network:
 
 1. Start a server and wait for **Running** (a new world takes one to three minutes).
 2. Join it with a player on the allow list. Try once with a player who is not on it.
@@ -134,7 +134,15 @@ Check these once on your own network:
 
 If a start ends in **Problem** with `SSLHandshakeException` or `unable to find valid
 certification path` in the log, the network replaces TLS certificates (some company
-networks and security tools do). The image then cannot download Minecraft.
+networks and security tools do). The image then cannot download Minecraft. On such a
+network, build an image that trusts the network's certificate and name it in **Settings**:
+
+```dockerfile
+FROM itzg/minecraft-server:stable
+COPY network-ca.crt /usr/local/share/ca-certificates/network-ca.crt
+RUN update-ca-certificates && keytool -importcert -noprompt -trustcacerts -cacerts \
+    -storepass changeit -alias network-ca -file /usr/local/share/ca-certificates/network-ca.crt
+```
 
 ## Accounts
 

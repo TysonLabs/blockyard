@@ -37,8 +37,8 @@ The reason Blockyard exists rather than an off-the-shelf panel.
   | Server type | Public chat | Private messages (`/msg`, `/tell`) |
   |---|---|---|
   | Paper | Logged | Logged: Paper logs every player command by default |
-  | Fabric, Forge, NeoForge | Logged | Only with a command-logging mod that Blockyard adds and locks. To be verified per mod |
-  | Vanilla | Logged | Not verified. Treated as not logged until tested |
+  | Fabric, Forge, NeoForge | Logged | Not logged by Fabric itself (tested on 1.21.4). Only with a command-logging mod that Blockyard adds and locks. To be verified per mod |
+  | Vanilla | Logged | Not logged (tested on 1.21.4) |
   | Bedrock dedicated server | Not logged by the server | Not logged |
 
   A parent setting decides whether the kid may create server types with incomplete
@@ -62,9 +62,21 @@ The reason Blockyard exists rather than an off-the-shelf panel.
 
 ### 4. Mods and backups
 
-- Search Modrinth, add and remove mods, plugins and modpacks that match the server's type
-  and version.
-- An optional parent setting: new mods need a parent's approval.
+- **Decision: a family add-on library that a parent approves.** A server manager installs
+  only what is in the library.
+  - An entry is one exact file: a plugin (Paper) or a mod (Fabric), its version, its
+    checksum, the server types and Minecraft versions it fits, and a short note on what it
+    does. Blockyard downloads the file once, checks the checksum, and keeps its own copy.
+  - A server manager can search Modrinth and **ask for** an add-on, with a reason. A parent
+    sees the request with the facts (what it is, who made it, how many use it, its licence)
+    and approves or declines it. Both steps are in the audit log.
+  - A new version is a new request. A parent can mark an entry "updates allowed" to skip
+    that.
+  - Only a parent can upload a file that is not on Modrinth.
+  - Add-ons that change chat (private channels, voice, chat formatting) can hide messages
+    from the archive. The request page says so, and the server's chat coverage changes
+    when one is installed.
+- Add and remove library add-ons on a server; the change applies at the next restart.
 - A backup before every change that can lose data (delete, version change, mod change),
   scheduled backups, restore, and world upload and download.
 
