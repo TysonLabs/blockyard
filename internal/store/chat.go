@@ -239,6 +239,14 @@ func (s *Store) AddWatchWord(ctx context.Context, actor Actor, word string) erro
 		return ErrBadWatchWord
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
+		// A duplicate is a no-op even when the list is already full.
+		var exists int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM watch_words WHERE word = ?", word).Scan(&exists); err != nil {
+			return err
+		}
+		if exists != 0 {
+			return nil
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM watch_words").Scan(&n); err != nil {
 			return err

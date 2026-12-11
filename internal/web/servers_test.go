@@ -368,7 +368,10 @@ func TestChat_PageFiltersAndWatchWords(t *testing.T) {
 		t.Error("kind and player filter shows the wrong entries")
 	}
 	// A filter value that is not valid is refused, not dropped.
-	for _, q := range []string{"server=abc", "kind=bogus", "before=1", "before=x.y", "server=-1"} {
+	for _, q := range []string{
+		"server=abc", "kind=bogus", "before=1", "before=x.y", "server=-1",
+		"watch=0", "watch=", "watch=1&watch=1", "kind=private&kind=bogus",
+	} {
 		if r := parent.get("/chat?" + q); r.status != http.StatusBadRequest {
 			t.Errorf("GET /chat?%s = %d, want 400", q, r.status)
 		}

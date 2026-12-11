@@ -179,7 +179,9 @@ func (d *Docker) EnsureImage(ctx context.Context, image string) error {
 	return nil
 }
 
-// Run replaces any container named spec.Name with a new one and starts it.
+// Run creates and starts a container. The caller must remove any old
+// container first; removal belongs to the server manager because it must
+// drain the container's chat log before the log disappears.
 func (d *Docker) Run(ctx context.Context, spec Spec) error {
 	if spec.Name == "" || spec.Image == "" {
 		return errors.New("docker: a container needs a name and an image")
@@ -191,9 +193,6 @@ func (d *Docker) Run(ctx context.Context, spec Spec) error {
 			return err
 		}
 		drain(resp)
-	}
-	if err := d.remove(ctx, spec.Name); err != nil {
-		return err
 	}
 	exposed := map[string]any{}
 	bindings := map[string]any{}
@@ -234,11 +233,10 @@ func (d *Docker) Run(ctx context.Context, spec Spec) error {
 	drain(resp)
 	resp, err = d.do(ctx, http.MethodPost, "/containers/"+spec.Name+"/start", nil, nil, http.StatusNoContent, http.StatusNotModified)
 	if err != nil {
-		// A container that cannot start (a host port in use, for example)
-		// must not stay behind half-made.
-		rmCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
-		defer cancel()
-		d.remove(rmCtx, spec.Name)
+		// Keep the container. A failed response does not prove that the
+		// Engine did not start it, and deleting it here would discard any
+		// log it wrote without the manager's drain step. The next converge
+		// stops, drains and removes it before retrying.
 		return err
 	}
 	drain(resp)
@@ -317,7 +315,7 @@ func (d *Docker) LogsSince(ctx context.Context, name string, since time.Time, fo
 	hdr := make([]byte, 8)
 	for {
 		if _, err := io.ReadFull(resp.Body, hdr); err != nil {
-			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+			if errors.Is(err, io.EOF) {
 				return nil
 			}
 			if ctx.Err() != nil {
@@ -333,9 +331,6 @@ func (d *Docker) LogsSince(ctx context.Context, name string, since time.Time, fo
 		for n > 0 {
 			chunk := make([]byte, min(n, 32<<10))
 			if _, err := io.ReadFull(resp.Body, chunk); err != nil {
-				if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-					return nil
-				}
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}

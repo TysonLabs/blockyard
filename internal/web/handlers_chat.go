@@ -52,6 +52,15 @@ func (s *Server) renderChat(w http.ResponseWriter, r *http.Request, status int, 
 	view := chatView{Kinds: chatlog.Kinds}
 	f := store.ChatFilter{Limit: chatPageSize}
 	bad := func() { s.renderError(w, r, http.StatusBadRequest, "That filter is not valid.") }
+	// Refuse malformed and repeated filter values. Query.Get would silently
+	// drop every value after the first, which can make the result wider than
+	// the parent requested.
+	for _, key := range []string{"server", "player", "kind", "q", "watch", "before"} {
+		if values, present := q[key]; present && len(values) != 1 {
+			bad()
+			return
+		}
+	}
 	if v := q.Get("server"); v != "" {
 		id, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || id <= 0 {
@@ -81,11 +90,16 @@ func (s *Server) renderChat(w http.ResponseWriter, r *http.Request, status int, 
 		}
 		f.Text, view.Text = v, v
 	}
-	if q.Get("watch") == "1" {
+	if values, present := q["watch"]; present {
+		if values[0] != "1" {
+			bad()
+			return
+		}
 		f.WatchOnly, view.WatchOnly = true, true
 	}
 	view.Filtered = f.ServerID != 0 || f.Player != "" || f.Kind != "" || f.Text != "" || f.WatchOnly
-	if v := q.Get("before"); v != "" {
+	if values, present := q["before"]; present {
+		v := values[0]
 		at, id, ok := strings.Cut(v, ".")
 		atNs, err1 := strconv.ParseInt(at, 10, 64)
 		rowID, err2 := strconv.ParseInt(id, 10, 64)

@@ -71,7 +71,7 @@ func frame(stream byte, text string) []byte {
 	return append(h, text...)
 }
 
-func TestDocker_RunSendsTheWholeSpecAndReplacesTheOldContainer(t *testing.T) {
+func TestDocker_RunSendsTheWholeSpec(t *testing.T) {
 	e, d := startEngine(t)
 	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
 		switch {
@@ -93,14 +93,13 @@ func TestDocker_RunSendsTheWholeSpecAndReplacesTheOldContainer(t *testing.T) {
 	}
 	want := []string{
 		"POST /" + apiVersion + "/volumes/create",
-		"DELETE /" + apiVersion + "/containers/blockyard-ab12cd34-7?force=1",
 		"POST /" + apiVersion + "/containers/create?name=blockyard-ab12cd34-7",
 		"POST /" + apiVersion + "/containers/blockyard-ab12cd34-7/start",
 	}
 	if got := e.seen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	body := e.bodies[want[2]]
+	body := e.bodies[want[1]]
 	host := body["HostConfig"].(map[string]any)
 	env := body["Env"].([]any)
 	// The value reaches the Engine as one string: nothing splits or runs it.
@@ -123,7 +122,7 @@ func TestDocker_RunSendsTheWholeSpecAndReplacesTheOldContainer(t *testing.T) {
 	}
 }
 
-func TestDocker_RunThatCannotStartLeavesNoContainer(t *testing.T) {
+func TestDocker_RunThatCannotStartKeepsContainerForManagerDrain(t *testing.T) {
 	e, d := startEngine(t)
 	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
 		switch {
@@ -142,8 +141,10 @@ func TestDocker_RunThatCannotStartLeavesNoContainer(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	got := e.seen()
-	if last := got[len(got)-1]; last != "DELETE /"+apiVersion+"/containers/c1?force=1" {
-		t.Fatalf("the half-made container was not removed; last request %q", last)
+	for _, request := range got {
+		if strings.HasPrefix(request, "DELETE ") {
+			t.Fatalf("Run bypassed the manager's archive drain: %q", request)
+		}
 	}
 }
 
@@ -343,6 +344,33 @@ func TestDocker_LogsSinceCutsLinesAndKeepsTheirTimes(t *testing.T) {
 	for _, r := range e.seen() {
 		if strings.HasPrefix(r, "DELETE") {
 			t.Errorf("Halt removed the container: %s", r)
+		}
+	}
+}
+
+func TestDocker_LogsSinceRejectsTruncatedFrames(t *testing.T) {
+	e, d := startEngine(t)
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		var body []byte
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/containers/header/logs"):
+			body = frame(1, "2026-12-11T10:00:00Z line\n")[:4]
+		case strings.HasSuffix(r.URL.Path, "/containers/payload/logs"):
+			body = frame(1, "2026-12-11T10:00:00Z line\n")
+			body = body[:len(body)-3]
+		default:
+			return false
+		}
+		w.Write(body)
+		return true
+	}
+	for _, name := range []string{"header", "payload"} {
+		err := d.LogsSince(context.Background(), name, time.Time{}, false, func(LogLine) error {
+			t.Fatal("a line was emitted from a truncated frame")
+			return nil
+		})
+		if !errors.Is(err, ErrUnavailable) {
+			t.Errorf("%s truncation = %v, want ErrUnavailable", name, err)
 		}
 	}
 }

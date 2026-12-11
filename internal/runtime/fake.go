@@ -109,8 +109,11 @@ func (f *Fake) Run(ctx context.Context, spec Spec) error {
 	if !f.images[spec.Image] {
 		return errors.New("fake: image not present")
 	}
-	for name, c := range f.containers {
-		if name == spec.Name || !c.running {
+	if f.containers[spec.Name] != nil {
+		return errors.New("fake: container name already in use")
+	}
+	for _, c := range f.containers {
+		if !c.running {
 			continue
 		}
 		for _, p := range c.spec.Ports {

@@ -64,16 +64,16 @@ type LogLine struct {
 // every container is then unknown, not "stopped".
 var ErrUnavailable = errors.New("the container runtime is not answering")
 
-// Runtime is the container operations Blockyard uses. Every method is safe
-// to repeat: running an existing container replaces it, and stopping or
-// removing something that is absent succeeds.
+// Runtime is the container operations Blockyard uses. Stop operations are
+// safe to repeat when the container is absent.
 type Runtime interface {
 	// Ping reports whether the runtime answers.
 	Ping(ctx context.Context) error
 	// EnsureImage pulls the image when the host does not have it.
 	EnsureImage(ctx context.Context, image string) error
-	// Run creates the volume when needed, removes any container with the
-	// same name, then creates and starts the container.
+	// Run creates the volume when needed, then creates and starts the
+	// container. Its name must be free; only the server manager removes a
+	// previous container, after draining its chat log.
 	Run(ctx context.Context, spec Spec) error
 	// Stop stops the container, waiting up to timeout for a clean exit, and
 	// removes it. The volume stays.

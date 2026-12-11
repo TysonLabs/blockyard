@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/TysonLabs/blockyard/internal/chatlog"
@@ -81,5 +82,22 @@ func TestWatchWords(t *testing.T) {
 	}
 	if n != 3 {
 		t.Errorf("audit rows for watch words = %d, want 3 (two adds, one remove)", n)
+	}
+}
+
+func TestWatchWords_DuplicateAtLimitIsNoOp(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	parent := Actor{Name: "parent"}
+	for i := 0; i < maxWatchWords; i++ {
+		if err := s.AddWatchWord(ctx, parent, fmt.Sprintf("word %03d", i)); err != nil {
+			t.Fatalf("fill word %d: %v", i, err)
+		}
+	}
+	if err := s.AddWatchWord(ctx, parent, "WORD 000"); err != nil {
+		t.Fatalf("duplicate in a full list = %v, want no-op", err)
+	}
+	if err := s.AddWatchWord(ctx, parent, "one more"); !errors.Is(err, ErrTooManyWatchWords) {
+		t.Fatalf("new word in a full list = %v, want ErrTooManyWatchWords", err)
 	}
 }
