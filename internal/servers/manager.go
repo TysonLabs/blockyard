@@ -89,6 +89,10 @@ type Manager struct {
 
 	mu      sync.Mutex
 	workers map[int64]*worker
+	// operations serializes convergence, restore and purge for one server.
+	// In particular, a restore must not make a row live while a purge is
+	// removing that server's world.
+	operations map[int64]*sync.Mutex
 }
 
 // New builds a manager. Call Reconcile once the process is ready, and Close
@@ -101,7 +105,10 @@ func New(ctx context.Context, st *store.Store, rt runtime.Runtime, log *slog.Log
 	// Workers outlive the request that woke them: the wish is already
 	// stored, so the work must finish even if the browser goes away.
 	wctx, cancel := context.WithCancel(context.Background())
-	return &Manager{store: st, rt: rt, log: log, instance: instance, ctx: wctx, cancel: cancel, workers: map[int64]*worker{}}, nil
+	return &Manager{
+		store: st, rt: rt, log: log, instance: instance, ctx: wctx, cancel: cancel,
+		workers: map[int64]*worker{}, operations: map[int64]*sync.Mutex{},
+	}, nil
 }
 
 // Close stops waking workers and waits for the running ones. Containers
@@ -217,6 +224,17 @@ func (m *Manager) setPhase(w *worker, phase string) {
 	m.mu.Unlock()
 }
 
+func (m *Manager) operation(id int64) *sync.Mutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mu := m.operations[id]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		m.operations[id] = mu
+	}
+	return mu
+}
+
 // converge makes the runtime match the stored wish for one server. It
 // returns "" or the fixed sentence of what failed.
 func (m *Manager) converge(id int64, restart bool, w *worker) string {
@@ -231,6 +249,9 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 	name := m.ContainerName(id)
 	if sv.Deleted() || sv.Desired != store.DesiredRunning {
 		m.setPhase(w, StatusStopping)
+		op := m.operation(id)
+		op.Lock()
+		defer op.Unlock()
 		ctx, cancel := context.WithTimeout(m.ctx, stopTimeout)
 		defer cancel()
 		if err := m.rt.Stop(ctx, name, StopGrace); err != nil {
@@ -273,6 +294,11 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		}
 		return msgNoImage
 	}
+	// Purge and restore may run while an image downloads, but neither may
+	// interleave with the final rechecks and container replacement below.
+	op := m.operation(id)
+	op.Lock()
+	defer op.Unlock()
 	// The pull can take minutes. Read the wish again: a stop or a delete
 	// that arrived meanwhile must win over this start.
 	sv, err = m.store.ServerByID(m.ctx, id)
@@ -286,6 +312,25 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		m.mu.Unlock()
 		return ""
 	}
+	// Settings can change during a long pull. Re-read them before starting:
+	// in particular, EULA acceptance withdrawn meanwhile must prevent the
+	// side effect. If the image changed, go around again and pull that image
+	// rather than trying to start one that was not ensured.
+	latest, err := m.store.Settings(m.ctx)
+	if err != nil {
+		m.log.Error("settings read failed", "error", err)
+		return msgNoStart
+	}
+	if !latest.EULAAccepted {
+		return msgNoEULA
+	}
+	if latest.Image != set.Image {
+		m.mu.Lock()
+		w.again = true
+		m.mu.Unlock()
+		return ""
+	}
+	set = latest
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
 	defer cancel()
@@ -338,10 +383,24 @@ func (m *Manager) Delete(ctx context.Context, actor store.Actor, id int64) error
 	return nil
 }
 
+// Restore brings a deleted server back while excluding a concurrent purge
+// or worker operation for the same server.
+func (m *Manager) Restore(ctx context.Context, actor store.Actor, id int64) error {
+	op := m.operation(id)
+	op.Lock()
+	defer op.Unlock()
+	_, err := m.store.RestoreServer(ctx, actor, id)
+	return err
+}
+
 // Purge removes a deleted server's world for good. The volume goes first
 // and the record second: if the record fails, a repeat finds no volume and
 // completes; the opposite order could report a world gone that still exists.
 func (m *Manager) Purge(ctx context.Context, actor store.Actor, id int64) error {
+	op := m.operation(id)
+	op.Lock()
+	defer op.Unlock()
+
 	sv, err := m.store.ServerByID(ctx, id)
 	if err != nil {
 		return err

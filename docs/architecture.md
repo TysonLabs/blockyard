@@ -98,6 +98,12 @@ parent's purge removes. The purge removes the volume first and records it second
 failure between the two leaves a repeatable purge, never a world reported gone that still
 exists.
 
+Restore, purge and the worker's stop or start of one server never run at the same time
+(one lock per server in the manager), so a restore cannot bring back a server whose world a
+purge is removing. Just before it starts a container, the worker reads the wish and the
+settings again: a stop, a delete, a changed image or a withdrawn EULA that arrived during
+the image pull wins.
+
 `runtime.ErrUnavailable` means Docker did not answer. Callers treat that as "unknown",
 never as "stopped" or "absent".
 

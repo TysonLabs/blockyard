@@ -464,10 +464,7 @@ func (s *Server) trashAction(w http.ResponseWriter, r *http.Request, name, flash
 }
 
 func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
-	s.trashAction(w, r, "restore", "server_restored", func(ctx context.Context, actor store.Actor, id int64) error {
-		_, err := s.store.RestoreServer(ctx, actor, id)
-		return err
-	})
+	s.trashAction(w, r, "restore", "server_restored", s.mgr.Restore)
 }
 
 func (s *Server) handleTrashPurge(w http.ResponseWriter, r *http.Request) {

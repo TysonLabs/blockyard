@@ -23,6 +23,22 @@ type fixture struct {
 	kid store.Actor
 }
 
+type heldPullRuntime struct {
+	*runtime.Fake
+	started chan struct{}
+	release chan struct{}
+}
+
+func (r *heldPullRuntime) EnsureImage(ctx context.Context, image string) error {
+	close(r.started)
+	select {
+	case <-r.release:
+		return r.Fake.EnsureImage(ctx, image)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	ctx := context.Background()
@@ -326,6 +342,40 @@ func TestStart_RefusedWithoutEULAEvenIfAsked(t *testing.T) {
 	}
 }
 
+func TestStart_EULAWithdrawalDuringPullPreventsRun(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	rt := &heldPullRuntime{Fake: f.rt, started: make(chan struct{}), release: make(chan struct{})}
+	f.mgr.rt = rt
+
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-rt.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("image pull did not start")
+	}
+	set, err := f.st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.EULAAccepted = false
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	close(rt.release)
+	f.settle()
+
+	if _, running, _ := f.rt.Container(f.mgr.ContainerName(sv.ID)); running {
+		t.Fatal("server started after EULA acceptance was withdrawn during the pull")
+	}
+	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoEULA {
+		t.Fatalf("status after EULA withdrawal = %+v", got)
+	}
+}
+
 func TestCleanLogLine(t *testing.T) {
 	for in, want := range map[string]string{
 		"\x1b[1;31m[mc-image-helper] ERROR\x1b[0;39m done": "[mc-image-helper] ERROR done",
@@ -391,6 +441,68 @@ func TestDeleteAndPurge(t *testing.T) {
 	}
 	if err := f.mgr.Purge(ctx, parent, sv.ID); !errors.Is(err, store.ErrPurged) {
 		t.Fatalf("second purge: %v", err)
+	}
+}
+
+func TestPurgeAndRestoreAreSerialized(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	parent := store.Actor{Name: "parent"}
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if err := f.mgr.Delete(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+
+	hold := make(chan struct{})
+	before := 0
+	f.rt.Set(func(r *runtime.Fake) {
+		r.Hold = hold
+		before = len(r.Calls)
+	})
+	purgeDone := make(chan error, 1)
+	go func() { purgeDone <- f.mgr.Purge(ctx, parent, sv.ID) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		seen := false
+		f.rt.Set(func(r *runtime.Fake) {
+			for _, call := range r.Calls[before:] {
+				seen = seen || call == "stop "+f.mgr.ContainerName(sv.ID)
+			}
+		})
+		if seen {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("purge did not reach the runtime")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	restoreDone := make(chan error, 1)
+	go func() { restoreDone <- f.mgr.Restore(ctx, parent, sv.ID) }()
+	select {
+	case err := <-restoreDone:
+		t.Fatalf("restore completed while purge was removing the world: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	f.rt.Set(func(r *runtime.Fake) { r.Hold = nil })
+	close(hold)
+	if err := <-purgeDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-restoreDone; !errors.Is(err, store.ErrPurged) {
+		t.Fatalf("restore after purge = %v, want ErrPurged", err)
+	}
+	if f.rt.HasVolume(f.mgr.VolumeName(sv.ID)) {
+		t.Fatal("purge left the world volume")
+	}
+	if got, err := f.st.ServerByID(ctx, sv.ID); err != nil || !got.Deleted() || got.PurgedAt == 0 {
+		t.Fatalf("server after purge/restore race = %+v, %v", got, err)
 	}
 }
 
