@@ -9,6 +9,9 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,17 +48,23 @@ var flashes = map[string]flash{
 	"account_password": {"success", "Password changed. Your other sessions are ended."},
 	"signed_out":       {"success", "You are signed out."},
 
-	"server_created":    {"success", "Server created. Press Start when you are ready."},
-	"server_saved":      {"success", "Saved. A running server uses the changes after its next restart."},
-	"server_starting":   {"success", "The server is starting."},
-	"server_stopping":   {"success", "The server is stopping. It saves the world first."},
-	"server_restarting": {"success", "The server is restarting."},
-	"server_deleted":    {"success", "Server deleted. Its world is kept until a parent removes it."},
-	"server_restored":   {"success", "Server restored. It is stopped and may have a new port."},
-	"server_purged":     {"success", "The world was deleted for good."},
-	"settings_saved":    {"success", "Settings saved."},
-	"word_added":        {"success", "Watch word added."},
-	"word_removed":      {"success", "Watch word removed."},
+	"server_created":       {"success", "Server created. Press Start when you are ready."},
+	"server_saved":         {"success", "Saved. A running server uses the changes after its next restart."},
+	"server_starting":      {"success", "The server is starting."},
+	"server_stopping":      {"success", "The server is stopping. It saves the world first."},
+	"server_restarting":    {"success", "The server is restarting."},
+	"server_deleted":       {"success", "Server deleted. Its world is kept until a parent removes it."},
+	"server_restored":      {"success", "Server restored. It is stopped and may have a new port."},
+	"server_purged":        {"success", "The world was deleted for good."},
+	"settings_saved":       {"success", "Settings saved."},
+	"word_added":           {"success", "Watch word added."},
+	"addon_requested":      {"success", "Your request is with a parent now."},
+	"addon_approved":       {"success", "The add-on is in the library."},
+	"addon_declined":       {"success", "The request was declined."},
+	"addon_retired":        {"success", "The add-on is out of the library. Servers drop it at their next start."},
+	"server_addon_added":   {"success", "Add-on added. It is used from the next start of the server."},
+	"server_addon_removed": {"success", "Add-on removed. It is gone from the next start of the server."},
+	"word_removed":         {"success", "Watch word removed."},
 }
 
 func (s *Server) setFlash(w http.ResponseWriter, code string) {
@@ -93,6 +102,8 @@ func loadPages() (*pageSet, error) {
 		"initial":     initial,
 		"pill":        pillClass,
 		"gb":          gigabytes,
+		"filesize":    fileSize,
+		"mcversions":  mcVersions,
 		"statusLabel": statusLabel,
 	}
 	shared := []string{"templates/layouts/*.html", "templates/partials/*.html", "templates/partials/icons/*.html"}
@@ -159,6 +170,60 @@ func statusLabel(code string) string {
 		return "Problem"
 	}
 	return "Unknown"
+}
+
+// fileSize shows a byte count as "1.4 MB" or "310 KB".
+func fileSize(n int64) string {
+	if n >= 1<<20 {
+		return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MB"
+	}
+	return strconv.FormatInt((n+1023)/1024, 10) + " KB"
+}
+
+var releaseRE = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){1,2}$`)
+
+// mcVersions shows a list of Minecraft versions as "1.21.4", "1.21.3,
+// 1.21.4" or "1.8.8 to 1.21.4". The catalogue sends them in no fixed
+// order and mixed with snapshots, so the releases are sorted here. It is
+// "" when the list names no release.
+func mcVersions(list []string) string {
+	var rel [][3]int
+	for _, v := range list {
+		if !releaseRE.MatchString(v) {
+			continue
+		}
+		var n [3]int
+		for i, part := range strings.Split(v, ".") {
+			n[i], _ = strconv.Atoi(part)
+		}
+		rel = append(rel, n)
+	}
+	sort.Slice(rel, func(i, j int) bool {
+		for k := range rel[i] {
+			if rel[i][k] != rel[j][k] {
+				return rel[i][k] < rel[j][k]
+			}
+		}
+		return false
+	})
+	show := func(n [3]int) string {
+		s := strconv.Itoa(n[0]) + "." + strconv.Itoa(n[1])
+		if n[2] != 0 {
+			s += "." + strconv.Itoa(n[2])
+		}
+		return s
+	}
+	switch {
+	case len(rel) == 0:
+		return ""
+	case len(rel) > 3:
+		return show(rel[0]) + " to " + show(rel[len(rel)-1])
+	}
+	out := make([]string, len(rel))
+	for i, n := range rel {
+		out[i] = show(n)
+	}
+	return strings.Join(out, ", ")
 }
 
 // gigabytes shows a memory size in MB as "2 GB" or "1.5 GB".

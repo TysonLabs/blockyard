@@ -163,6 +163,44 @@ including deleted ones.
 
 What is and is not recorded is in [security.md](security.md).
 
+## Add-ons
+
+The **Add-ons** page is the family library of plugins (for Paper servers) and mods (for
+Fabric servers). Vanilla servers take none.
+
+For a server manager:
+
+1. Open **Add-ons**, then **Ask for an add-on**.
+2. Search. Choose "Paper servers" or "Fabric servers" and, if you like, the Minecraft
+   version of your server.
+3. Choose a version of the add-on and write why you want it.
+4. Wait for a parent. The request shows under "Waiting for a parent".
+5. When it is in the library, open your server. Under **Add-ons**, choose it and select
+   **Add**.
+6. Restart the server. An add-on is added or removed only when the server starts.
+
+For a parent:
+
+1. Open **Add-ons**. Requests are at the top, with the reason, the download count, the
+   licence, the file and the Minecraft versions.
+2. Read the project page on modrinth.com (the page shows its address).
+3. Select **Approve** or **Decline**. Approve downloads the file, checks it and puts it in
+   the library.
+4. To remove an entry from the library and from every server, select **Take out**. Servers
+   drop it at their next start.
+
+Notes:
+
+- A parent can also put a request in the list (**Find an add-on**), then approve it.
+- A new version of an add-on is a new request.
+- Many mods for Fabric need the Fabric API mod. Ask for it as well.
+- An add-on made for another Minecraft version can stop the server from starting. The
+  server page then shows a problem; remove the add-on and start again.
+- Blockyard needs to reach `api.modrinth.com` and `cdn.modrinth.com` from the host. The
+  library that is already there works without them.
+- If the server page says a library file is missing on the host, take the add-on out of
+  the library and approve a new request for it.
+
 ## Accounts
 
 - Add accounts on **People** (parent only). Give the username and password to the person.
@@ -198,6 +236,7 @@ Everything is in the data directory:
 |---|---|
 | `blockyard.db` | Accounts (password hashes), sessions, the audit log, the settings, the list of servers and the chat archive |
 | `blockyard.db-wal`, `blockyard.db-shm` | SQLite's write-ahead log. They belong to the database |
+| `addons/` | The library's files, one per approved add-on, named by their SHA-512. Back it up with the database |
 
 The worlds are **not** in the data directory. Each one is a Docker volume
 (`docker volume ls --filter name=blockyard-`). Backups of worlds from the portal are

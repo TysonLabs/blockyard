@@ -50,21 +50,17 @@ The archive, the parent page, filters and watch words are built; see
 
 ### 4. Mods and backups
 
-- **Decision: a family add-on library that a parent approves.** A server manager installs
-  only what is in the library.
-  - An entry is one exact file: a plugin (Paper) or a mod (Fabric), its version, its
-    checksum, the server types and Minecraft versions it fits, and a short note on what it
-    does. Blockyard downloads the file once, checks the checksum, and keeps its own copy.
-  - A server manager can search Modrinth and **ask for** an add-on, with a reason. A parent
-    sees the request with the facts (what it is, who made it, how many use it, its licence)
-    and approves or declines it. Both steps are in the audit log.
-  - A new version is a new request. A parent can mark an entry "updates allowed" to skip
-    that.
-  - Only a parent can upload a file that is not on Modrinth.
-  - Add-ons that change chat (private channels, voice, chat formatting) can hide messages
-    from the archive. The request page says so, and the server's chat coverage changes
-    when one is installed.
-- Add and remove library add-ons on a server; the change applies at the next restart.
+- **Built: the family add-on library.** A server manager searches Modrinth and asks; a
+  parent approves one exact file; servers use only library entries. See
+  [operations.md](operations.md) and [security.md](security.md).
+- What is left for add-ons:
+  - Parent upload of a file that is not on Modrinth.
+  - "Updates allowed" on an entry, so that a new version needs no new request.
+  - Dependencies: show what an add-on needs (for example the Fabric API) and ask for it in
+    the same request.
+  - A "chat coverage" mark on a server that runs an add-on known to add chat channels or
+    voice.
+  - Config files of plugins and mods.
 - A backup before every change that can lose data (delete, version change, mod change),
   scheduled backups, restore, and world upload and download.
 

@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -19,6 +20,7 @@ import (
 
 // engine is a stand-in for the Docker Engine API on a unix socket.
 type engine struct {
+	raw      []byte // the body of the last PUT
 	mu       sync.Mutex
 	requests []string
 	bodies   map[string]map[string]any
@@ -42,8 +44,12 @@ func startEngine(t *testing.T) (*engine, *Docker) {
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Method + " " + r.URL.RequestURI()
 		var body map[string]any
-		json.NewDecoder(r.Body).Decode(&body)
+		raw, _ := io.ReadAll(r.Body)
+		json.Unmarshal(raw, &body)
 		e.mu.Lock()
+		if r.Method == http.MethodPut {
+			e.raw = raw
+		}
 		e.requests = append(e.requests, key)
 		e.bodies[key] = body
 		h := e.handler
@@ -372,5 +378,102 @@ func TestDocker_LogsSinceRejectsTruncatedFrames(t *testing.T) {
 		if !errors.Is(err, ErrUnavailable) {
 			t.Errorf("%s truncation = %v, want ErrUnavailable", name, err)
 		}
+	}
+}
+
+func TestDocker_RunCopiesFilesInBeforeTheStart(t *testing.T) {
+	e, d := startEngine(t)
+	dir := t.TempDir()
+	jar := filepath.Join(dir, "abc.jar")
+	if err := os.WriteFile(jar, []byte("PK-plugin"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	putStatus := http.StatusOK
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case r.Method == http.MethodPut:
+			w.WriteHeader(putStatus)
+			return true
+		case strings.HasSuffix(r.URL.Path, "/containers/create"):
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"Id":"x"}`))
+			return true
+		}
+		return false
+	}
+	ctx := context.Background()
+	spec := Spec{Name: "c1", Image: "img:1", FilesDir: "blockyard-addons", Files: []File{{Name: "by7-LuckPerms.jar", HostPath: jar}}}
+	if err := d.Run(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	index := func(part string) int {
+		for i, r := range e.seen() {
+			if strings.Contains(r, part) {
+				return i
+			}
+		}
+		return -1
+	}
+	create, put, start := index("/containers/create"), index("PUT /"+apiVersion+"/containers/c1/archive?path=%2F"), index("/containers/c1/start")
+	if !(create >= 0 && create < put && put < start) {
+		t.Fatalf("order: create %d, file copy %d, start %d in %v", create, put, start, e.seen())
+	}
+	// The stream is a tar with the directory and the file, readable by
+	// the server's user.
+	e.mu.Lock()
+	raw := e.raw
+	e.mu.Unlock()
+	tr := tar.NewReader(bytes.NewReader(raw))
+	var names []string
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, h.Name)
+		if h.Typeflag == tar.TypeReg {
+			body, _ := io.ReadAll(tr)
+			if string(body) != "PK-plugin" || h.Mode != 0o644 {
+				t.Errorf("file %s: %q mode %o", h.Name, body, h.Mode)
+			}
+		}
+	}
+	if strings.Join(names, " ") != "blockyard-addons/ blockyard-addons/by7-LuckPerms.jar" {
+		t.Errorf("tar entries = %v", names)
+	}
+
+	// A failed copy is an error, and the server does not start without
+	// its files.
+	putStatus = http.StatusInternalServerError
+	spec.Name = "c2"
+	if err := d.Run(ctx, spec); err == nil {
+		t.Fatal("a failed file copy was taken as success")
+	}
+	if index("/containers/c2/start") >= 0 {
+		t.Fatal("the container was started after its file copy failed")
+	}
+	// So is a file that is not there.
+	putStatus = http.StatusOK
+	spec.Name = "c3"
+	spec.Files = []File{{Name: "gone.jar", HostPath: filepath.Join(dir, "gone.jar")}}
+	if err := d.Run(ctx, spec); err == nil || index("/containers/c3/start") >= 0 {
+		t.Fatalf("a missing file: err %v, started %v", err, index("/containers/c3/start") >= 0)
+	}
+
+	// Names that could leave the directory are refused before any request.
+	for _, bad := range []Spec{
+		{Name: "c4", Image: "img:1", FilesDir: "a/b", Files: []File{{Name: "x.jar", HostPath: jar}}},
+		{Name: "c4", Image: "img:1", FilesDir: "ok", Files: []File{{Name: "../x.jar", HostPath: jar}}},
+		{Name: "c4", Image: "img:1", FilesDir: "ok", Files: []File{{Name: "", HostPath: jar}}},
+	} {
+		if err := d.Run(ctx, bad); err == nil {
+			t.Errorf("Run accepted files %+v in %q", bad.Files, bad.FilesDir)
+		}
+	}
+	if index("/containers/c4/start") >= 0 {
+		t.Error("a container with refused file names was started")
 	}
 }

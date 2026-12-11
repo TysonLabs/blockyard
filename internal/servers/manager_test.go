@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -749,5 +750,91 @@ func TestBeforeRemove_RunsOnEveryRemovalAndBlocksItOnFailure(t *testing.T) {
 	}
 	if count() != 3 {
 		t.Fatalf("the step ran %d times, want 3", count())
+	}
+}
+
+// A server's add-ons reach the container as files plus an exact list. A
+// server without add-ons gets an empty list, which makes the image remove
+// what was there.
+func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
+	f := newFixture(t)
+	f.mgr.SetAddonDir("/var/lib/blockyard/addons")
+	set, _ := f.st.Settings(context.Background())
+	a := &store.Addon{ID: 7, AddonFile: store.AddonFile{Filename: "LuckPerms.jar", SHA512: strings.Repeat("ab", 64), Loader: store.LoaderPaper}}
+	b := &store.Addon{ID: 9, AddonFile: store.AddonFile{Filename: "LuckPerms.jar", SHA512: strings.Repeat("cd", 64), Loader: store.LoaderPaper}}
+
+	paper := f.create("Paper", nil)
+	spec := f.mgr.Spec(paper, set, []*store.Addon{a, b})
+	if got := envOf(spec)["PLUGINS"]; got != "/blockyard-addons/by7-LuckPerms.jar,/blockyard-addons/by9-LuckPerms.jar" {
+		t.Errorf("PLUGINS = %q", got)
+	}
+	if len(spec.Files) != 2 || spec.FilesDir != "blockyard-addons" || spec.Files[0].Name != "by7-LuckPerms.jar" ||
+		spec.Files[0].HostPath != "/var/lib/blockyard/addons/"+strings.Repeat("ab", 64)+".jar" {
+		t.Errorf("files = %+v in %q", spec.Files, spec.FilesDir)
+	}
+	if _, has := envOf(spec)["MODS"]; has {
+		t.Error("a Paper server got a MODS list")
+	}
+	if v, has := envOf(f.mgr.Spec(paper, set, nil))["PLUGINS"]; !has || v != "" {
+		t.Errorf("no add-ons: PLUGINS present %v, value %q; want present and empty", has, v)
+	}
+
+	_, err := f.st.SaveSettings(context.Background(), store.Actor{Name: "parent"}, func() store.Settings { set.AllowPartialChat = true; return set }())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fabric := f.create("Fabric", func(in *store.ServerInput) { in.Kind = store.KindFabric })
+	if v, has := envOf(f.mgr.Spec(fabric, set, nil))["MODS"]; !has || v != "" {
+		t.Errorf("Fabric: MODS present %v, value %q", has, v)
+	}
+	vanilla := f.create("Vanilla", func(in *store.ServerInput) { in.Kind = store.KindVanilla })
+	vs := f.mgr.Spec(vanilla, set, []*store.Addon{a})
+	if _, p := envOf(vs)["PLUGINS"]; p || len(vs.Files) != 0 {
+		t.Errorf("a Vanilla server got add-ons: %+v", vs.Files)
+	}
+}
+
+// A library file that is gone from the disk stops the start with a clear
+// sentence; the server does not start without an add-on it should have.
+func TestStart_MissingAddonFileIsAProblem(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	dir := t.TempDir()
+	f.mgr.SetAddonDir(dir)
+	sv := f.create("Survival", nil)
+	req, err := f.st.RequestAddon(ctx, f.kid, store.NewAddonRequest{AddonFile: store.AddonFile{ProjectID: "Vebnzrzj", VersionID: "ver00001",
+		Title: "LuckPerms", Loader: store.LoaderPaper, Filename: "LuckPerms.jar", SHA512: strings.Repeat("ab", 64), Size: 5},
+		URL: "https://cdn.modrinth.com/x.jar", Reason: "ranks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := f.st.ApproveAddonRequest(ctx, store.Actor{Name: "parent"}, req.ID, req.SHA512, req.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.AddServerAddon(ctx, f.kid, sv.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoAddon {
+		t.Fatalf("status with a missing file = %+v", got)
+	}
+	if _, _, ok := f.rt.Container(f.mgr.ContainerName(sv.ID)); ok {
+		t.Fatal("a container was made without the add-on file")
+	}
+	// With the file there, the start works and the container gets it.
+	if err := os.WriteFile(filepath.Join(dir, a.SHA512+".jar"), []byte("PK..."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	spec, running, ok := f.rt.Container(f.mgr.ContainerName(sv.ID))
+	if !ok || !running || len(spec.Files) != 1 || spec.Files[0].Name != a.ContainerName() {
+		t.Fatalf("container: ok %v running %v files %+v", ok, running, spec.Files)
 	}
 }

@@ -36,6 +36,16 @@ type Spec struct {
 	// StopTimeout is how long a stop waits for the server to save and exit
 	// before the container is killed.
 	StopTimeout time.Duration
+	// Files are copied into the new container, into the directory
+	// FilesDir, before it starts. They are not in the volume.
+	FilesDir string
+	Files    []File
+}
+
+// File is a file of the host to copy into a container.
+type File struct {
+	Name     string // the name inside FilesDir; no directory part
+	HostPath string
 }
 
 // State is what the runtime knows about a container.

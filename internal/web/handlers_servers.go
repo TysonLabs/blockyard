@@ -229,6 +229,11 @@ type serverView struct {
 	// Address is what a friend types to connect, or "" when no public
 	// address is set.
 	Address string
+	// Addons are on the server; Choices are library entries that fit and
+	// are not on it. Loader is "" for a server type without add-ons.
+	Addons  []*store.Addon
+	Choices []*store.Addon
+	Loader  store.Loader
 }
 
 func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, status int, sv *store.Server, errText string) {
@@ -248,6 +253,25 @@ func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, status int
 			view.LogError = true
 		}
 		view.Logs = lines
+	}
+	if view.Loader = store.LoaderOf(sv.Kind); view.Loader != "" {
+		on, err := s.store.ServerAddons(r.Context(), sv.ID)
+		lib, err2 := s.store.ListAddons(r.Context())
+		if err != nil || err2 != nil {
+			s.log.Error("server add-ons read failed", "server_id", sv.ID, "error", errors.Join(err, err2))
+			s.renderError(w, r, http.StatusServiceUnavailable, "The server's add-ons could not be read. Try again.")
+			return
+		}
+		view.Addons = on
+		have := map[int64]bool{}
+		for _, a := range on {
+			have[a.ID] = true
+		}
+		for _, a := range lib {
+			if a.Loader == view.Loader && !have[a.ID] {
+				view.Choices = append(view.Choices, a)
+			}
+		}
 	}
 	s.render(w, r, status, "app", "server", pageData{Title: sv.Name, ActiveNav: "home", Error: errText, Data: view})
 }

@@ -58,6 +58,10 @@ The gate is `make vet && make test && make build && make css-check`.
   the log into the archive, remove). Never remove a server's container another way. The
   parser (`internal/chatlog`) only knows formats captured from real servers
   (`testdata/`); add a capture before you add a pattern.
+- **Only a parent's approval puts a file in the add-on library**, and a server takes files
+  only from the library. Facts about a file come from the catalogue's answer, never from
+  the browser. A file is kept only when its size and SHA-512 match the approved request.
+  Catalogue text (titles, descriptions) is untrusted text like chat.
 - **Migrations are append-only**: add `internal/store/migrations/NNNN_name.sql`; never edit
   one that has shipped.
 - **No new runtime dependency** without a reason stated in the pull request.

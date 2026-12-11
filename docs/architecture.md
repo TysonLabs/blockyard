@@ -15,14 +15,17 @@ There is no separate front-end build at run time and no external service.
 | `internal/servers` | The manager: turns the desired state in the database into containers |
 | `internal/chatlog` | Reads player events (chat, private messages, joins, commands) out of console lines. Pure functions; `testdata/` holds real captures |
 | `internal/archive` | The archiver: follows each running server's log and stores the events |
+| `internal/modrinth` | Client for the public Modrinth catalogue: search, versions, and a download that keeps a file only when its size and SHA-512 match |
 | `internal/web` | HTTP server: routes, the guard, handlers, rendering, static files |
 | `web` (package `webassets`) | Embeds `web/templates` and `web/static` into the binary |
 | `tools/css` | Node toolchain that compiles the CSS and vendors Alpine, Inter and the icons. Build time only |
 
-`internal/web` depends on `internal/store`, `internal/auth` and `internal/servers`.
+`internal/web` depends on `internal/store`, `internal/auth`, `internal/servers` and
+`internal/modrinth`.
 `internal/archive` depends on `internal/store`, `internal/runtime` and `internal/chatlog`.
 `internal/servers` depends on `internal/store` and `internal/runtime`. `internal/store`,
-`internal/auth` and `internal/runtime` depend on nothing of Blockyard's.
+`internal/auth`, `internal/runtime` and `internal/modrinth` depend on nothing of
+Blockyard's.
 
 ## A request
 
@@ -137,6 +140,41 @@ To add a choice to a server: a column in a new migration, the field in `store.Se
 To support another log format: capture a real log into `internal/chatlog/testdata`, add
 the expected events to the tests, then add the pattern. Every pattern is anchored at the
 start of the line, after the server's own prefix.
+
+## Add-on library
+
+Tables (migration `0004`): `addons` (one approved file), `addon_requests` (what was asked,
+with the facts as they were then) and `server_addons` (which server uses which entry).
+
+1. **Find.** `GET /addons/find` and `/addons/find/{project}` ask the catalogue through the
+   `Catalogue` interface in `internal/web` (`*modrinth.Client` in the program, a stand-in
+   in tests). One gate limits all catalogue calls to 40 a minute, whoever clicks.
+2. **Ask.** `POST /addons/requests` takes a version id, a loader and a reason. The handler
+   fetches the version and its project from the catalogue again and stores **those** facts:
+   file name, size, SHA-512 and download address. Nothing else from the browser is used.
+3. **Approve (parent).** The handler downloads the file of the request into
+   `<data>/addons/<sha512>.jar`. `modrinth.Download` accepts only an `https` address on
+   `cdn.modrinth.com`, follows no redirect, reads at most the announced size plus one byte,
+   and keeps the file only when size and SHA-512 are the ones in the request. The handler
+   then measures the stored file again and passes the result to
+   `store.ApproveAddonRequest`, which compares it with the request inside the transaction
+   that creates the library entry and the audit row.
+4. **Use.** `store.AddServerAddon` checks that the entry is in the library and fits the
+   server type (Paper takes plugins, Fabric takes mods, Vanilla takes none).
+5. **Start.** The worker reads the server's add-ons and checks that each file is on disk.
+   `Manager.Spec` puts them in `runtime.Spec.Files`; `Docker.Run` creates the container,
+   copies the files into `/blockyard-addons/` with `PUT /containers/{name}/archive`, then
+   starts it. The files are in the container, not in the world volume. `PLUGINS` (Paper)
+   or `MODS` (Fabric) names them, and the image makes the server's folder match that list
+   exactly. The variable is always sent, also empty, so a removed add-on is deleted from
+   the folder at the next start.
+
+The file name inside the container is `by<id>-<file name>`. `store` accepts a file name
+only when it is letters, digits and `._+-` and ends in `.jar`, because the name becomes
+part of a comma-separated list.
+
+A retired entry leaves the library and every server in one transaction. Its file stays on
+disk: a running server still uses it until its next start.
 
 ## Static files
 

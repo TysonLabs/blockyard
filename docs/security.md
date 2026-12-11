@@ -139,6 +139,40 @@ Blockyard is made for one house. The design assumes:
   child who wants to avoid one can.
 - Tell the other children's parents. See [roadmap.md](roadmap.md).
 
+## Add-on library
+
+A plugin or mod is a program. It runs inside the server's container with full access to
+that server's world, its console and its network connections. The library exists so that
+a parent decides which programs those are.
+
+- A server manager cannot install a file. They can ask; only a parent's approval puts a
+  file in the library, and a server takes files only from the library.
+- A request holds the catalogue's own facts, fetched by Blockyard. The browser names a
+  version id and nothing more.
+- The parent approves **one exact file**. Blockyard keeps the file only when its size and
+  SHA-512 are the ones shown in the request. A new version is a new request.
+- Blockyard downloads only from `https://cdn.modrinth.com`, follows no redirect, and
+  refuses a file over 64 MB.
+- Blockyard serves its own stored copy to the servers. A later change on the catalogue
+  does not change what runs.
+- File names are restricted (see architecture.md), so a name cannot leave the add-on
+  directory or add a second entry to the list.
+- Request, approve, decline, retire, and add to or remove from a server are in the audit
+  log.
+
+What approval does **not** tell you:
+
+- Blockyard does not inspect what a plugin or mod does. The download count and the licence
+  are hints. Read the project page before you approve.
+- **An add-on can hide chat.** Some add private channels, party chat or voice, or change
+  the chat format. The chat archive reads the server's console; what an add-on keeps out
+  of the console is not recorded. The request page says so.
+- A container limits the damage to that server. It does not protect the server's own
+  world or the players on it.
+
+The limits (64 MB a file, 500 library entries, 50 waiting requests, 40 add-ons a server,
+40 catalogue calls a minute) are safety bounds in the code, not settings.
+
 ## Audit log
 
 - Append-only. The database refuses an update or a delete of a row (triggers), so not even a
@@ -149,7 +183,8 @@ Blockyard is made for one house. The design assumes:
   reached, account create, disable, enable and password change (including from the host
   command line); server create, change, start, stop, restart, delete, restore and world
   removal; every settings change with the old and the new value; watch words added and
-  removed.
+  removed; add-on request, approve, decline and retire; add-on added to or removed from a
+  server.
 - A failed sign-in records the account name only when that account exists, plus the
   address. Text typed into the username box for an unknown account is never stored, because
   people sometimes type a password there.

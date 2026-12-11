@@ -34,6 +34,9 @@ type env struct {
 	ts    *httptest.Server
 	rt    *runtime.Fake
 	mgr   *servers.Manager
+	cat   *fakeCatalogue
+	// addonDir is where the library's files go.
+	addonDir string
 }
 
 // newEnv starts a server on an empty database (setup not done).
@@ -57,7 +60,10 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	}
 	arc := archive.New(st, rt, mgr.ContainerName, log)
 	mgr.SetBeforeRemove(arc.Drain)
-	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test"}, st, mgr, arc, log)
+	cat := &fakeCatalogue{}
+	addonDir := t.TempDir()
+	mgr.SetAddonDir(addonDir)
+	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test", Catalogue: cat, AddonDir: addonDir}, st, mgr, arc, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +78,7 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	arcDone := make(chan struct{})
 	go func() { arc.Run(arcCtx); close(arcDone) }()
 	t.Cleanup(func() { arcStop(); <-arcDone })
-	return &env{t: t, store: st, srv: srv, ts: ts, rt: rt, mgr: mgr}
+	return &env{t: t, store: st, srv: srv, ts: ts, rt: rt, mgr: mgr, cat: cat, addonDir: addonDir}
 }
 
 // newEnvWithFamily starts a server that already has a parent ("dana") and a
@@ -272,7 +278,7 @@ func TestRoutes_AccessMatrix(t *testing.T) {
 		// at a lower level fails here instead of skipping the checks below.
 		if f := strings.Fields(rt.pattern); len(f) == 2 {
 			parentArea := false
-			for _, area := range []string{"/people", "/audit", "/settings", "/trash", "/chat"} {
+			for _, area := range []string{"/people", "/audit", "/settings", "/trash", "/chat", "/library"} {
 				parentArea = parentArea || strings.HasPrefix(f[1], area)
 			}
 			if parentArea != (rt.access == accessParent) {

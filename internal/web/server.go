@@ -39,6 +39,11 @@ type Config struct {
 	// HashParams is the cost of new password hashes. The zero value means
 	// auth.DefaultParams; tests set a cheap one.
 	HashParams auth.Params
+	// Catalogue is the public add-on catalogue. Nil turns the catalogue
+	// pages off; the library that is already there keeps working.
+	Catalogue Catalogue
+	// AddonDir is where the library's files are kept.
+	AddonDir string
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -47,6 +52,7 @@ type Server struct {
 	store    *store.Store
 	mgr      *servers.Manager
 	chat     ChatHealth
+	gate     catalogueGate
 	log      *slog.Logger
 	pages    *pageSet
 	assets   *assetSet
@@ -185,6 +191,15 @@ func (s *Server) routes() []route {
 		{"POST /servers/{id}/delete", accessUser, s.handleServerDelete},
 
 		// The limits, and what happens to a deleted server's world.
+		{"GET /addons", accessUser, s.handleAddons},
+		{"GET /addons/find", accessUser, s.handleAddonFind},
+		{"GET /addons/find/{project}", accessUser, s.handleAddonProject},
+		{"POST /addons/requests", accessUser, s.handleAddonRequest},
+		{"POST /servers/{id}/addons", accessUser, s.handleServerAddonAdd},
+		{"POST /servers/{id}/addons/{addon}/remove", accessUser, s.handleServerAddonRemove},
+		{"POST /library/requests/{id}/approve", accessParent, s.handleAddonApprove},
+		{"POST /library/requests/{id}/decline", accessParent, s.handleAddonDecline},
+		{"POST /library/{id}/retire", accessParent, s.handleAddonRetire},
 		{"GET /chat", accessParent, s.handleChat},
 		{"POST /chat/words", accessParent, s.handleChatWordAdd},
 		{"POST /chat/words/remove", accessParent, s.handleChatWordRemove},

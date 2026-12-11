@@ -32,6 +32,11 @@
       {{if eq .ActiveNav "home"}}{{template "icon-server-stack" $icoOn}}{{else}}{{template "icon-server-stack" $ico}}{{end}}
       <span class="lg:mini:sr-only">Servers</span>
     </a>
+    <a href="/addons" class="{{$base}} {{if eq .ActiveNav "addons"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "addons"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "addons"}}{{template "icon-puzzle-piece" $icoOn}}{{else}}{{template "icon-puzzle-piece" $ico}}{{end}}
+      <span class="lg:mini:sr-only">Add-ons</span>
+    </a>
 
     {{if $isParent}}
     <div class="{{$section}}">Family</div>

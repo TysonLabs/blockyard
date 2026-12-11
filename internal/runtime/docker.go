@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
@@ -12,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -186,6 +188,9 @@ func (d *Docker) Run(ctx context.Context, spec Spec) error {
 	if spec.Name == "" || spec.Image == "" {
 		return errors.New("docker: a container needs a name and an image")
 	}
+	if err := checkFiles(spec); err != nil {
+		return err
+	}
 	if spec.Volume != "" {
 		resp, err := d.do(ctx, http.MethodPost, "/volumes/create", nil,
 			map[string]any{"Name": spec.Volume, "Labels": spec.Labels}, http.StatusCreated, http.StatusOK)
@@ -231,6 +236,11 @@ func (d *Docker) Run(ctx context.Context, spec Spec) error {
 		return err
 	}
 	drain(resp)
+	if len(spec.Files) > 0 {
+		if err := d.putFiles(ctx, spec); err != nil {
+			return err
+		}
+	}
 	resp, err = d.do(ctx, http.MethodPost, "/containers/"+spec.Name+"/start", nil, nil, http.StatusNoContent, http.StatusNotModified)
 	if err != nil {
 		// Keep the container. A failed response does not prove that the
@@ -252,6 +262,89 @@ func (d *Docker) remove(ctx context.Context, name string) error {
 	}
 	drain(resp)
 	return nil
+}
+
+// checkFiles refuses file names that could land outside FilesDir.
+func checkFiles(spec Spec) error {
+	if len(spec.Files) == 0 {
+		return nil
+	}
+	if dir := spec.FilesDir; dir == "" || strings.ContainsAny(dir, `/\`) || dir == "." || dir == ".." {
+		return errors.New("docker: files need one plain directory name")
+	}
+	for _, f := range spec.Files {
+		if f.Name == "" || strings.ContainsAny(f.Name, `/\`) || f.Name == "." || f.Name == ".." {
+			return fmt.Errorf("docker: %q is not a plain file name", f.Name)
+		}
+	}
+	return nil
+}
+
+// putFiles copies spec.Files into the created container as a tar stream.
+func (d *Docker) putFiles(ctx context.Context, spec Spec) error {
+	dir := spec.FilesDir
+	pr, pw := io.Pipe()
+	go func() {
+		tw := tar.NewWriter(pw)
+		err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: dir + "/", Mode: 0o755})
+		for _, f := range spec.Files {
+			if err != nil {
+				break
+			}
+			err = tarFile(tw, dir+"/"+f.Name, f.HostPath)
+		}
+		if err == nil {
+			err = tw.Close()
+		}
+		pw.CloseWithError(err)
+	}()
+	u := "http://docker/" + apiVersion + "/containers/" + spec.Name + "/archive?" + url.Values{"path": {"/"}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, pr)
+	if err != nil {
+		pr.Close()
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := d.hc.Do(req)
+	if err != nil {
+		pr.Close()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		// A file that cannot be read ends the stream with its own error.
+		var perr *os.PathError
+		if errors.As(err, &perr) {
+			return fmt.Errorf("docker: add-on file: %w", perr)
+		}
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return &apiError{status: resp.StatusCode, msg: strings.TrimSpace(string(raw))}
+	}
+	drain(resp)
+	return nil
+}
+
+func tarFile(tw *tar.Writer, name, hostPath string) error {
+	f, err := os.Open(hostPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() {
+		return &os.PathError{Op: "read", Path: hostPath, Err: errors.New("not a regular file")}
+	}
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: 0o644, Size: st.Size(), ModTime: st.ModTime()}); err != nil {
+		return err
+	}
+	_, err = io.Copy(tw, io.LimitReader(f, st.Size()))
+	return err
 }
 
 // Halt stops the container and keeps it.

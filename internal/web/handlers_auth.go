@@ -211,6 +211,8 @@ var refusals = []error{
 
 	store.ErrBadServerName, store.ErrServerNameTaken, store.ErrBadKind, store.ErrKindNotAllowed, store.ErrBadVersion,
 	store.ErrBadMemory, store.ErrBadMOTD, store.ErrBadGameRule, store.ErrBadPlayerName, store.ErrTooManyPlayers, store.ErrOperatorNotAllowed, store.ErrBadWatchWord, store.ErrTooManyWatchWords,
+	store.ErrBadAddon, store.ErrBadReason, store.ErrAlreadyInLibrary, store.ErrAlreadyAsked, store.ErrTooManyRequests,
+	store.ErrLibraryFull, store.ErrNotPending, store.ErrAddonRetired, store.ErrWrongLoader, store.ErrTooManyAddons,
 	store.ErrEULA, store.ErrServerLimit, store.ErrRunningLimit, store.ErrNoFreePort, store.ErrServerDeleted,
 	store.ErrNotDeleted, store.ErrPurged, store.ErrNotRunning,
 	store.ErrBadImage, store.ErrBadPublicHost, store.ErrBadLimit, store.ErrBadPortRange,

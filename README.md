@@ -26,12 +26,17 @@ Early. This build has:
 - **A chat archive for the parent.** What players write on each server (public chat, and
   on Paper servers private messages too), who joined and left, and the commands players
   ran. Search, filters and watch words. Nobody can edit or delete it.
+- **A family add-on library.** A server manager searches Modrinth and asks for a plugin
+  (Paper) or a mod (Fabric). A parent approves or declines. Servers can use only what is
+  in the library, and Blockyard keeps its own checked copy of every file.
 
-A console, Bedrock players, mods and backups are **not built yet**. The
+A console, Bedrock players and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).
 
 The server features are tested against a real Docker Engine with Paper 1.21.4: a full
-start, the allow list and operator sync, stop, delete and purge. A short checklist for a
+start, the allow list and operator sync, stop, delete and purge. The add-on library is
+tested against the real Modrinth catalogue with a plugin on Paper and a mod on Fabric:
+request, approve, add, start with the add-on loaded, remove, start without it. A short checklist for a
 new install is in [docs/operations.md](docs/operations.md).
 
 ## Quick start

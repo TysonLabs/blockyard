@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -97,6 +99,9 @@ type Manager struct {
 	// beforeRemove, when set, runs after a container stopped and before it
 	// is removed: the last chance to read its log.
 	beforeRemove func(ctx context.Context, serverID int64) error
+
+	// addonDir holds the library's files, named "<sha512>.jar".
+	addonDir string
 }
 
 // SetBeforeRemove sets the step that runs between stopping a container and
@@ -105,6 +110,16 @@ type Manager struct {
 func (m *Manager) SetBeforeRemove(fn func(ctx context.Context, serverID int64) error) {
 	m.beforeRemove = fn
 }
+
+// addonFilesDir is the directory inside a container that holds the
+// add-on files of the library.
+const addonFilesDir = "blockyard-addons"
+
+// msgNoAddon is shown when a library file is not on disk.
+const msgNoAddon = "A file of the add-on library is missing on the host. A parent must take the add-on out of the library and approve it again."
+
+// SetAddonDir sets where the library's files are. Set it before Reconcile.
+func (m *Manager) SetAddonDir(dir string) { m.addonDir = dir }
 
 // msgNoArchive is shown when the chat log of a stopped server could not be saved.
 const msgNoArchive = "The server stopped, but its chat log could not be saved yet. Try again in a moment."
@@ -171,7 +186,7 @@ func (m *Manager) ContainerName(id int64) string {
 func (m *Manager) VolumeName(id int64) string { return m.ContainerName(id) + "-data" }
 
 // Spec builds the container for a server.
-func (m *Manager) Spec(sv *store.Server, set store.Settings) runtime.Spec {
+func (m *Manager) Spec(sv *store.Server, set store.Settings, addons []*store.Addon) runtime.Spec {
 	env := []string{
 		"EULA=TRUE",
 		"TYPE=" + strings.ToUpper(string(sv.Kind)),
@@ -201,11 +216,30 @@ func (m *Manager) Spec(sv *store.Server, set store.Settings) runtime.Spec {
 		motd = defaultMOTD
 	}
 	env = append(env, "MOTD="+motd)
+	// Add-ons. The image makes the server's plugin or mod folder match
+	// this list exactly, so an empty list removes what was there. The
+	// names are built here from stored, validated fields.
+	var files []runtime.File
+	var paths []string
+	for _, a := range addons {
+		files = append(files, runtime.File{Name: a.ContainerName(), HostPath: filepath.Join(m.addonDir, a.SHA512+".jar")})
+		paths = append(paths, "/"+addonFilesDir+"/"+a.ContainerName())
+	}
+	switch store.LoaderOf(sv.Kind) {
+	case store.LoaderPaper:
+		env = append(env, "PLUGINS="+strings.Join(paths, ","))
+	case store.LoaderFabric:
+		env = append(env, "MODS="+strings.Join(paths, ","))
+	default:
+		files = nil
+	}
 	name := m.ContainerName(sv.ID)
 	return runtime.Spec{
-		Name:  name,
-		Image: set.Image,
-		Env:   env,
+		FilesDir: addonFilesDir,
+		Files:    files,
+		Name:     name,
+		Image:    set.Image,
+		Env:      env,
 		Labels: map[string]string{
 			"io.github.tysonlabs.blockyard.instance": m.instance,
 			"io.github.tysonlabs.blockyard.server":   fmt.Sprint(sv.ID),
@@ -393,7 +427,18 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
 	defer cancel()
-	if err := m.rt.Run(rctx, m.Spec(sv, set)); err != nil {
+	addons, err := m.store.ServerAddons(m.ctx, id)
+	if err != nil {
+		m.log.Error("server add-ons read failed", "server_id", id, "error", err)
+		return msgNoStart
+	}
+	for _, a := range addons {
+		if _, err := os.Stat(filepath.Join(m.addonDir, a.SHA512+".jar")); err != nil {
+			m.log.Error("add-on file is missing", "server_id", id, "addon_id", a.ID, "error", err)
+			return msgNoAddon
+		}
+	}
+	if err := m.rt.Run(rctx, m.Spec(sv, set, addons)); err != nil {
 		m.log.Error("server start failed", "server_id", id, "error", err)
 		if errors.Is(err, runtime.ErrUnavailable) {
 			return msgNoRuntime

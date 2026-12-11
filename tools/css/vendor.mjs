@@ -16,6 +16,7 @@ const mods = join(here, "node_modules");
 // Add a name here, run `make vendor`, commit the new partial.
 const icons = [
   "arrow-path",
+  "puzzle-piece",
   "pencil-square",
   "play",
   "stop",
