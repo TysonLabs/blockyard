@@ -1,0 +1,72 @@
+{{/* server-form: the fields shared by the new-server and change-server pages. */}}
+{{define "server-form"}}
+{{$f := .Data}}
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+{{template "form-error" .Error}}
+<div>
+  <label for="name" class="field-label">Name</label>
+  <input id="name" name="name" type="text" value="{{$f.Name}}" class="field" maxlength="40" autocomplete="off" required {{if not $f.ID}}autofocus{{end}}>
+  <p class="field-help">3 to 40 characters: letters, digits, spaces and - _ ' ! .</p>
+</div>
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  <div>
+    <label for="kind" class="field-label">Type</label>
+    <select id="kind" name="kind" class="field">
+      {{range $f.Kinds}}
+      <option value="{{.Kind}}" {{if eq (printf "%s" .Kind) $f.Kind}}selected{{end}} {{if not .Allowed}}disabled{{end}}>{{.Kind.Label}}{{if not .Allowed}} (a parent must allow it){{end}}</option>
+      {{end}}
+    </select>
+    <p class="field-help">Paper runs plugins and is the fastest. Fabric runs mods. Vanilla is the plain game.</p>
+  </div>
+  <div>
+    <label for="version" class="field-label">Minecraft version</label>
+    <input id="version" name="version" type="text" value="{{$f.Version}}" class="field font-mono" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <p class="field-help">LATEST, or a version such as 1.21.4. LATEST moves to each new version when the server restarts.</p>
+  </div>
+  <div>
+    <label for="memory_mb" class="field-label">Memory</label>
+    <select id="memory_mb" name="memory_mb" class="field">
+      {{range $f.Memories}}<option value="{{.}}" {{if eq . $f.MemoryMB}}selected{{end}}>{{gb .}}</option>{{end}}
+    </select>
+    <p class="field-help">A parent set the largest size to {{gb $f.Settings.MaxMemoryMB}}.</p>
+  </div>
+  <div>
+    <label for="max_players" class="field-label">Most players at once</label>
+    <input id="max_players" name="max_players" type="number" min="1" max="100" value="{{$f.MaxPlayers}}" class="field" required>
+  </div>
+  <div>
+    <label for="mode" class="field-label">Game mode</label>
+    <select id="mode" name="mode" class="field">
+      <option value="survival" {{if eq $f.Mode "survival"}}selected{{end}}>Survival</option>
+      <option value="creative" {{if eq $f.Mode "creative"}}selected{{end}}>Creative</option>
+      <option value="adventure" {{if eq $f.Mode "adventure"}}selected{{end}}>Adventure</option>
+    </select>
+  </div>
+  <div>
+    <label for="difficulty" class="field-label">Difficulty</label>
+    <select id="difficulty" name="difficulty" class="field">
+      <option value="peaceful" {{if eq $f.Difficulty "peaceful"}}selected{{end}}>Peaceful</option>
+      <option value="easy" {{if eq $f.Difficulty "easy"}}selected{{end}}>Easy</option>
+      <option value="normal" {{if eq $f.Difficulty "normal"}}selected{{end}}>Normal</option>
+      <option value="hard" {{if eq $f.Difficulty "hard"}}selected{{end}}>Hard</option>
+    </select>
+  </div>
+</div>
+<div>
+  <label for="motd" class="field-label">Message in the server list</label>
+  <input id="motd" name="motd" type="text" value="{{$f.MOTD}}" class="field" maxlength="59" autocomplete="off">
+  <p class="field-help">Optional. One line, at most 59 characters.</p>
+</div>
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  <div>
+    <label for="allow_list" class="field-label">Players who may join</label>
+    <textarea id="allow_list" name="allow_list" rows="6" class="field font-mono" autocomplete="off" autocapitalize="none" spellcheck="false">{{$f.AllowList}}</textarea>
+    <p class="field-help">Java Edition names, one per line. Only these players can join. With an empty list, nobody can.</p>
+  </div>
+  <div>
+    <label for="operators" class="field-label">Operators</label>
+    <textarea id="operators" name="operators" rows="6" class="field font-mono" autocomplete="off" autocapitalize="none" spellcheck="false">{{$f.Operators}}</textarea>
+    <p class="field-help">Players who may use every command in the game. One per line. They must also be in the list of players who may join.</p>
+  </div>
+</div>
+{{end}}

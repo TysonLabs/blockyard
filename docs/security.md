@@ -76,6 +76,38 @@ Blockyard is made for one house. The design assumes:
   template engine escapes, and the expression reads `$el.dataset`. See [ui.md](ui.md).
 - Pages cannot be framed, and are sent with `Cache-Control: no-store`.
 
+## Servers
+
+- **The Docker socket is the host.** Blockyard holds it; the portal's pages never pass
+  anything from a person to Docker except the fields below. A server manager gets no shell,
+  no file access and no container options.
+- What a server manager chooses, and how it is bounded before it reaches a container:
+
+  | Field | Bound |
+  |---|---|
+  | Name | 3 to 40 characters from a fixed set. Never reaches the container |
+  | Type | One of three fixed values, and only the types a parent allows |
+  | Version | `LATEST` or digits and dots |
+  | Memory | From the floor (1024 MB) to the parent's limit |
+  | Message in the server list | One line, at most 59 characters, no `$`, `\` or control characters |
+  | Players, operators | Java Edition name grammar, at most 100 each |
+  | Game mode, difficulty, player count | Fixed values and a range |
+
+  They are passed as environment variables through the Engine API. No shell reads them.
+- The container image, the port range and every limit are parent settings.
+- **Limits are checked where the change is written**, in one database transaction: two
+  starts sent together cannot both pass "servers running at once".
+- Servers always run in online mode with the allow list enforced. A server manager cannot
+  turn either off from the portal.
+- **A server manager cannot destroy a world.** Delete only stops and hides a server. Only a
+  parent can remove the world.
+- **Log lines are untrusted text.** They contain what players type. Pages show them as
+  text; terminal escape codes and control characters are removed first.
+- When Docker does not answer, a server's state is shown as Unknown, never as Stopped.
+- Not covered yet: an operator can change the allow list from inside the game with
+  `/whitelist`. The next start puts the lists back to what the page says. A console and the
+  chat archive are planned ([roadmap.md](roadmap.md)).
+
 ## Audit log
 
 - Append-only. The database refuses an update or a delete of a row (triggers), so not even a
@@ -84,7 +116,8 @@ Blockyard is made for one house. The design assumes:
   leaves no row; a change that succeeds always has one.
 - Recorded today: setup, sign-in, sign-out, failed sign-in, the moment a sign-in limit is
   reached, account create, disable, enable and password change (including from the host
-  command line).
+  command line); server create, change, start, stop, restart, delete, restore and world
+  removal; every settings change with the old and the new value.
 - A failed sign-in records the account name only when that account exists, plus the
   address. Text typed into the username box for an unknown account is never stored, because
   people sometimes type a password there.

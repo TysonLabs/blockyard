@@ -1,0 +1,437 @@
+package servers
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/TysonLabs/blockyard/internal/runtime"
+	"github.com/TysonLabs/blockyard/internal/store"
+)
+
+type fixture struct {
+	t   *testing.T
+	st  *store.Store
+	rt  *runtime.Fake
+	mgr *Manager
+	kid store.Actor
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	set := store.DefaultSettings()
+	set.EULAAccepted, set.MaxRunning = true, 5
+	if _, err := st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	rt := runtime.NewFake()
+	mgr, err := New(ctx, st, rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mgr.Close)
+	return &fixture{t: t, st: st, rt: rt, mgr: mgr, kid: store.Actor{Name: "kiddo"}}
+}
+
+func (f *fixture) create(name string, change func(*store.ServerInput)) *store.Server {
+	f.t.Helper()
+	in := store.ServerInput{Name: name, Kind: store.KindPaper, Version: "LATEST", MemoryMB: 2048, Difficulty: "normal", Mode: "survival", MaxPlayers: 10}
+	if change != nil {
+		change(&in)
+	}
+	sv, err := f.st.CreateServer(context.Background(), f.kid, in)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return sv
+}
+
+// settle waits until no worker is active.
+func (f *fixture) settle() {
+	f.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !f.mgr.Idle() {
+		if time.Now().After(deadline) {
+			f.t.Fatal("workers did not settle")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+func (f *fixture) status(id int64) Status {
+	f.t.Helper()
+	sv, err := f.st.ServerByID(context.Background(), id)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return f.mgr.Status(context.Background(), sv)
+}
+
+func envOf(spec runtime.Spec) map[string]string {
+	m := map[string]string{}
+	for _, kv := range spec.Env {
+		k, v, _ := strings.Cut(kv, "=")
+		m[k] = v
+	}
+	return m
+}
+
+func TestStartStop_ContainerMatchesTheServer(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", func(in *store.ServerInput) {
+		in.AllowList, in.Operators, in.MOTD = []string{"Steve", "Alex"}, []string{"Steve"}, "Hello there"
+	})
+	if got := f.status(sv.ID); got.Code != StatusStopped || got.Busy {
+		t.Fatalf("new server status = %+v", got)
+	}
+
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	name := f.mgr.ContainerName(sv.ID)
+	spec, running, ok := f.rt.Container(name)
+	if !ok || !running {
+		t.Fatalf("container %s: exists %v, running %v", name, ok, running)
+	}
+	env := envOf(spec)
+	for k, want := range map[string]string{
+		"EULA": "TRUE", "TYPE": "PAPER", "VERSION": "LATEST", "MEMORY": "2048M", "ONLINE_MODE": "TRUE",
+		"ENABLE_WHITELIST": "TRUE", "ENFORCE_WHITELIST": "TRUE", "EXISTING_WHITELIST_FILE": "SYNCHRONIZE",
+		"EXISTING_OPS_FILE": "SYNCHRONIZE", "WHITELIST": "Steve,Alex", "OPS": "Steve", "MOTD": "Hello there",
+		"DIFFICULTY": "normal", "MODE": "survival", "MAX_PLAYERS": "10", "STOP_DURATION": "60",
+	} {
+		if env[k] != want {
+			t.Errorf("env %s = %q, want %q", k, env[k], want)
+		}
+	}
+	if spec.Image != store.DefaultSettings().Image || spec.Volume != f.mgr.VolumeName(sv.ID) || spec.MountPath != "/data" {
+		t.Errorf("spec image/volume = %q %q %q", spec.Image, spec.Volume, spec.MountPath)
+	}
+	if len(spec.Ports) != 1 || spec.Ports[0] != (runtime.Port{Host: sv.Port, Container: 25565, Proto: "tcp"}) {
+		t.Errorf("ports = %+v", spec.Ports)
+	}
+	// 2048 MB of heap needs room beyond the heap, and the container must
+	// be given longer to stop than Minecraft takes to save.
+	if spec.MemoryBytes != (2048+512+512)<<20 {
+		t.Errorf("memory limit = %d MB", spec.MemoryBytes>>20)
+	}
+	if spec.StopTimeout <= stopDuration*time.Second {
+		t.Errorf("stop timeout %v is not longer than the image's %ds", spec.StopTimeout, stopDuration)
+	}
+	if !strings.HasPrefix(name, "blockyard-") || !strings.HasSuffix(spec.Volume, "-data") {
+		t.Errorf("names = %q %q", name, spec.Volume)
+	}
+
+	// Minecraft is still loading until the health check passes.
+	if got := f.status(sv.ID); got.Code != StatusStarting || !got.Busy {
+		t.Fatalf("status while loading = %+v", got)
+	}
+	f.rt.SetHealth(name, "healthy")
+	if got := f.status(sv.ID); got.Code != StatusRunning || got.Busy {
+		t.Fatalf("status when ready = %+v", got)
+	}
+	f.rt.SetHealth(name, "unhealthy")
+	if got := f.status(sv.ID); got.Code != StatusProblem {
+		t.Fatalf("status when unhealthy = %+v", got)
+	}
+
+	if err := f.mgr.Stop(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, _, ok := f.rt.Container(name); ok {
+		t.Fatal("container still exists after stop")
+	}
+	if !f.rt.HasVolume(f.mgr.VolumeName(sv.ID)) {
+		t.Fatal("stop removed the world")
+	}
+	if got := f.status(sv.ID); got.Code != StatusStopped {
+		t.Fatalf("status after stop = %+v", got)
+	}
+}
+
+// A stop that arrives while a start is still in the runtime must win.
+func TestStopDuringStart_Wins(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	hold := make(chan struct{})
+	f.rt.Set(func(r *runtime.Fake) { r.Hold = hold })
+
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.status(sv.ID); !got.Busy {
+		t.Fatalf("status during start = %+v", got)
+	}
+	if err := f.mgr.Stop(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.rt.Set(func(r *runtime.Fake) { r.Hold = nil })
+	close(hold)
+	f.settle()
+	if _, running, _ := f.rt.Container(f.mgr.ContainerName(sv.ID)); running {
+		t.Fatal("the server runs although the last request was a stop")
+	}
+	if got := f.status(sv.ID); got.Code != StatusStopped {
+		t.Fatalf("final status = %+v", got)
+	}
+}
+
+func TestRestart_ReplacesTheContainerWithNewSettings(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); !errors.Is(err, store.ErrNotRunning) {
+		t.Fatalf("restart of a stopped server: %v", err)
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	in := store.ServerInput{Name: "Survival", Kind: store.KindPaper, Version: "1.21.4", MemoryMB: 3072, Difficulty: "hard", Mode: "survival", MaxPlayers: 5}
+	if _, err := f.st.UpdateServer(ctx, f.kid, sv.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	// A second start is not a restart: the running container stays as it is.
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	spec, _, _ := f.rt.Container(f.mgr.ContainerName(sv.ID))
+	if envOf(spec)["VERSION"] != "LATEST" {
+		t.Fatal("a start replaced a running container")
+	}
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	spec, running, _ := f.rt.Container(f.mgr.ContainerName(sv.ID))
+	if env := envOf(spec); !running || env["VERSION"] != "1.21.4" || env["MEMORY"] != "3072M" || env["DIFFICULTY"] != "hard" {
+		t.Fatalf("after restart: running %v env %v", running, env)
+	}
+}
+
+func TestFailures_AreFixedSentencesAndUnknownIsNotStopped(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+
+	// Docker does not answer: the state is unknown, never "stopped".
+	f.rt.Set(func(r *runtime.Fake) { r.Down = true })
+	if got := f.status(sv.ID); got.Code != StatusUnknown || got.Text == "" {
+		t.Fatalf("status with the runtime down = %+v", got)
+	}
+	if f.mgr.RuntimeUp(ctx) {
+		t.Fatal("RuntimeUp with the runtime down")
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	f.rt.Set(func(r *runtime.Fake) { r.Down = false })
+	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoRuntime {
+		t.Fatalf("status after a start with the runtime down = %+v", got)
+	}
+
+	// The image cannot be pulled. The page gets a fixed sentence, not the
+	// error's own text.
+	f.rt.Set(func(r *runtime.Fake) { r.PullErr = errors.New("secret registry detail") })
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoImage || strings.Contains(got.Text, "secret") {
+		t.Fatalf("status after a failed pull = %+v", got)
+	}
+
+	// The container cannot start.
+	f.rt.Set(func(r *runtime.Fake) { r.PullErr, r.RunErr = nil, errors.New("port is already allocated") })
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoStart {
+		t.Fatalf("status after a failed run = %+v", got)
+	}
+
+	// It works on the next try, and the old failure is gone.
+	f.rt.Set(func(r *runtime.Fake) { r.RunErr = nil })
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if got := f.status(sv.ID); got.Code != StatusStarting {
+		t.Fatalf("status after recovery = %+v", got)
+	}
+
+	// A server that the runtime restarts again and again is a problem,
+	// even while each new try reports "starting". One that answers is not.
+	f.rt.SetRestarts(f.mgr.ContainerName(sv.ID), 3)
+	if got := f.status(sv.ID); got.Code != StatusProblem || !strings.Contains(got.Text, "keeps stopping") || got.Busy {
+		t.Fatalf("status in a crash loop = %+v", got)
+	}
+	f.rt.SetHealth(f.mgr.ContainerName(sv.ID), "healthy")
+	if got := f.status(sv.ID); got.Code != StatusRunning {
+		t.Fatalf("status of a healthy server that was restarted before = %+v", got)
+	}
+
+	// A server that exits by itself is a problem with its exit code.
+	f.rt.Crash(f.mgr.ContainerName(sv.ID), 137)
+	if got := f.status(sv.ID); got.Code != StatusProblem || !strings.Contains(got.Text, "137") {
+		t.Fatalf("status after a crash = %+v", got)
+	}
+}
+
+func TestStart_RefusedWithoutEULAEvenIfAsked(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	// The parent withdraws the acceptance; a restart must not run a server.
+	set, _ := f.st.Settings(ctx)
+	set.EULAAccepted = false
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.rt.Calls)
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	for _, c := range f.rt.Calls[before:] {
+		if strings.HasPrefix(c, "run ") {
+			t.Fatal("a container was started without the EULA")
+		}
+	}
+	if got := f.status(sv.ID); got.Code == StatusProblem && got.Text != msgNoEULA {
+		t.Fatalf("status = %+v", got)
+	}
+}
+
+func TestCleanLogLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"\x1b[1;31m[mc-image-helper] ERROR\x1b[0;39m done": "[mc-image-helper] ERROR done",
+		"tab\there \x07bell":                               "tab here  bell",
+		"<Steve> §chello <b>":                              "<Steve> §chello <b>",
+		"caf\xc3\xa9 \xff end":                             "café   end",
+	} {
+		if got := CleanLogLine(in); got != want {
+			t.Errorf("CleanLogLine(%q) = %q, want %q", in, got, want)
+		}
+	}
+	long := CleanLogLine(strings.Repeat("é", 3000))
+	if len(long) > maxLogLine+8 || !strings.HasSuffix(long, " …") || !utf8.ValidString(long) {
+		t.Errorf("long line: %d bytes, valid %v", len(long), utf8.ValidString(long))
+	}
+}
+
+func TestDeleteAndPurge(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	parent := store.Actor{Name: "parent"}
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if err := f.mgr.Purge(ctx, parent, sv.ID); !errors.Is(err, store.ErrNotDeleted) {
+		t.Fatalf("purge of a live server: %v", err)
+	}
+	if !f.rt.HasVolume(f.mgr.VolumeName(sv.ID)) {
+		t.Fatal("a refused purge removed the world")
+	}
+
+	if err := f.mgr.Delete(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, _, ok := f.rt.Container(f.mgr.ContainerName(sv.ID)); ok {
+		t.Fatal("a deleted server still has a container")
+	}
+	if !f.rt.HasVolume(f.mgr.VolumeName(sv.ID)) {
+		t.Fatal("delete removed the world: only a purge may")
+	}
+
+	// When the runtime fails, the purge is not recorded.
+	f.rt.Set(func(r *runtime.Fake) { r.Down = true })
+	if err := f.mgr.Purge(ctx, parent, sv.ID); err == nil {
+		t.Fatal("purge succeeded with the runtime down")
+	}
+	f.rt.Set(func(r *runtime.Fake) { r.Down = false })
+	if got, _ := f.st.ServerByID(ctx, sv.ID); got.PurgedAt != 0 {
+		t.Fatal("a failed purge was recorded as done")
+	}
+
+	if err := f.mgr.Purge(ctx, parent, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f.rt.HasVolume(f.mgr.VolumeName(sv.ID)) {
+		t.Fatal("purge left the world")
+	}
+	if got, _ := f.st.ServerByID(ctx, sv.ID); got.PurgedAt == 0 {
+		t.Fatal("purge was not recorded")
+	}
+	if err := f.mgr.Purge(ctx, parent, sv.ID); !errors.Is(err, store.ErrPurged) {
+		t.Fatalf("second purge: %v", err)
+	}
+}
+
+// After a restart of Blockyard the containers must match the database.
+func TestReconcile(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	should := f.create("Should run", nil)
+	shouldNot := f.create("Should not run", nil)
+	deleted := f.create("Deleted", nil)
+	for _, sv := range []*store.Server{should, shouldNot, deleted} {
+		if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.settle()
+	// Blockyard was down while these changes were recorded, so no worker
+	// acted on them; and the first server's container went away.
+	if _, err := f.st.SetDesired(ctx, f.kid, shouldNot.ID, store.DesiredStopped); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.DeleteServer(ctx, f.kid, deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.rt.Stop(ctx, f.mgr.ContainerName(should.ID), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.mgr.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, running, _ := f.rt.Container(f.mgr.ContainerName(should.ID)); !running {
+		t.Error("a server that should run was not started")
+	}
+	for _, sv := range []*store.Server{shouldNot, deleted} {
+		if _, _, ok := f.rt.Container(f.mgr.ContainerName(sv.ID)); ok {
+			t.Errorf("%s still has a container", sv.Name)
+		}
+	}
+	if f.rt.RunningCount() != 1 {
+		t.Errorf("%d containers run, want 1", f.rt.RunningCount())
+	}
+}

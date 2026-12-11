@@ -15,6 +15,11 @@ const mods = join(here, "node_modules");
 // Heroicons 20/solid, one template partial per icon: {{template "icon-<name>" "<classes>"}}.
 // Add a name here, run `make vendor`, commit the new partial.
 const icons = [
+  "arrow-path",
+  "pencil-square",
+  "play",
+  "stop",
+  "trash",
   "arrow-right-on-rectangle",
   "bars-3",
   "chat-bubble-left-right",

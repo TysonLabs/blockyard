@@ -12,19 +12,15 @@ done and what was said.
 
 ## Planned layers
 
-### 1. Minecraft servers
+### 1. Minecraft servers: what is left
 
-- Each server runs as a Docker container, so the kid never touches the host and a server
-  cannot use more than its share. Java servers use the `itzg/minecraft-server` image.
-- The kid can create, start, stop, restart and delete servers; choose the Minecraft version
-  and the server type (Paper, Fabric, Forge, NeoForge, vanilla); edit common settings; use
-  the console; manage the allow list and operators.
-- **Parent limits**, set on a settings page, not in code: memory per server, how many
-  servers may run at once, how many may exist, and the range of network ports servers may
-  use. A new server gets a port from that range; the parent forwards the range on the
-  router once.
-- Every action is written to the audit log.
-- Stopping a server gives it time to save the world before the container is removed.
+Servers, parent limits and the deleted-servers page are built; see
+[operations.md](operations.md). Still planned:
+
+- A console: send a command to a running server, and see the log update live.
+- Forge and NeoForge server types.
+- A full start, a join and the allow-list sync checked on a home network (the checklist is
+  in [operations.md](operations.md)).
 
 ### 2. Chat archive
 
@@ -57,6 +53,8 @@ The reason Blockyard exists rather than an off-the-shelf panel.
 - **Decision:** Bedrock players (consoles, phones, tablets) join a Java server through
   Geyser and Floodgate, which Blockyard installs on a Paper server on request. Their chat
   then lands in the same log as everyone else's.
+- Open point: the image fills the allow list from Java Edition profile names. Bedrock
+  players need Floodgate's own allow-list command, so this waits for the console.
 - A native Bedrock dedicated server does not write chat to its log, and the scripting hook
   that could capture it is still a pre-release API. Blockyard will offer native Bedrock
   servers only when a parent allows server types without chat logging, and will label them

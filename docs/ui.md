@@ -68,7 +68,13 @@ Rules:
   2px outline.
 - **Messages after a redirect** are flash codes from the closed list in
   `internal/web/render.go`. The cookie carries a code, never text.
-- **Times** go through `{{datetime .At}}`.
+- **Times** go through `{{datetime .At}}`. Memory sizes go through `{{gb .MemoryMB}}`.
+- **A server's status** is `<span class="{{pill .St.Code}}">{{statusLabel .St.Code}}</span>`.
+- **A page that shows something changing** (a server starting) puts
+  `<div hidden data-refresh="4"></div>` on the page. `app.js` reloads the page after that
+  many seconds, and waits while a person types or has a confirm step open.
+- **A log box** carries `data-scroll-end`, so it opens at its newest line. Log lines are
+  untrusted text: print them with `{{.}}` only.
 
 ## No page data inside Alpine expressions
 

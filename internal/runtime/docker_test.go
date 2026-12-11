@@ -1,0 +1,288 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// engine is a stand-in for the Docker Engine API on a unix socket.
+type engine struct {
+	mu       sync.Mutex
+	requests []string
+	bodies   map[string]map[string]any
+	handler  func(w http.ResponseWriter, r *http.Request) bool
+}
+
+func startEngine(t *testing.T) (*engine, *Docker) {
+	t.Helper()
+	// A short path: unix socket paths are limited to about 100 bytes.
+	dir, err := os.MkdirTemp("/tmp", "by")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "d.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Skipf("cannot listen on a unix socket here: %v", err)
+	}
+	e := &engine{bodies: map[string]map[string]any{}}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Method + " " + r.URL.RequestURI()
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		e.mu.Lock()
+		e.requests = append(e.requests, key)
+		e.bodies[key] = body
+		h := e.handler
+		e.mu.Unlock()
+		if h != nil && h(w, r) {
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return e, NewDocker(sock)
+}
+
+func (e *engine) seen() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.requests...)
+}
+
+func frame(stream byte, text string) []byte {
+	h := make([]byte, 8)
+	h[0] = stream
+	binary.BigEndian.PutUint32(h[4:], uint32(len(text)))
+	return append(h, text...)
+}
+
+func TestDocker_RunSendsTheWholeSpecAndReplacesTheOldContainer(t *testing.T) {
+	e, d := startEngine(t)
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/volumes/create"), strings.HasSuffix(r.URL.Path, "/containers/create"):
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"Id":"abc"}`))
+			return true
+		}
+		return false
+	}
+	spec := Spec{
+		Name: "blockyard-ab12cd34-7", Image: "itzg/minecraft-server:stable",
+		Env: []string{"EULA=TRUE", "MOTD=Hello; $(reboot) `id`"}, Labels: map[string]string{"k": "v"},
+		MemoryBytes: 3 << 30, Ports: []Port{{Host: 25570, Container: 25565, Proto: "tcp"}},
+		Volume: "blockyard-ab12cd34-7-data", MountPath: "/data", StopTimeout: 90 * time.Second,
+	}
+	if err := d.Run(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"POST /" + apiVersion + "/volumes/create",
+		"DELETE /" + apiVersion + "/containers/blockyard-ab12cd34-7?force=1",
+		"POST /" + apiVersion + "/containers/create?name=blockyard-ab12cd34-7",
+		"POST /" + apiVersion + "/containers/blockyard-ab12cd34-7/start",
+	}
+	if got := e.seen(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	body := e.bodies[want[2]]
+	host := body["HostConfig"].(map[string]any)
+	env := body["Env"].([]any)
+	// The value reaches the Engine as one string: nothing splits or runs it.
+	if body["Image"] != spec.Image || env[1] != "MOTD=Hello; $(reboot) `id`" || body["Tty"] != false || body["StopTimeout"] != float64(90) {
+		t.Errorf("create body = %v", body)
+	}
+	if host["Memory"] != float64(3<<30) || host["MemorySwap"] != float64(3<<30) {
+		t.Errorf("memory limits = %v / %v", host["Memory"], host["MemorySwap"])
+	}
+	if host["RestartPolicy"].(map[string]any)["Name"] != "unless-stopped" {
+		t.Errorf("restart policy = %v", host["RestartPolicy"])
+	}
+	binding := host["PortBindings"].(map[string]any)["25565/tcp"].([]any)[0].(map[string]any)
+	if binding["HostPort"] != "25570" {
+		t.Errorf("port binding = %v", binding)
+	}
+	mount := host["Mounts"].([]any)[0].(map[string]any)
+	if mount["Type"] != "volume" || mount["Source"] != spec.Volume || mount["Target"] != "/data" {
+		t.Errorf("mount = %v", mount)
+	}
+}
+
+func TestDocker_RunThatCannotStartLeavesNoContainer(t *testing.T) {
+	e, d := startEngine(t)
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/create"):
+			w.WriteHeader(http.StatusCreated)
+			return true
+		case strings.HasSuffix(r.URL.Path, "/start"):
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(`{"message":"port is already allocated"}`))
+			return true
+		}
+		return false
+	}
+	err := d.Run(context.Background(), Spec{Name: "c1", Image: "img"})
+	if err == nil || !strings.Contains(err.Error(), "port is already allocated") || errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+	got := e.seen()
+	if last := got[len(got)-1]; last != "DELETE /"+apiVersion+"/containers/c1?force=1" {
+		t.Fatalf("the half-made container was not removed; last request %q", last)
+	}
+}
+
+func TestDocker_StateStopLogsAndVolume(t *testing.T) {
+	e, d := startEngine(t)
+	ctx := context.Background()
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/containers/gone/json"), strings.HasSuffix(r.URL.Path, "/containers/gone/stop"),
+			strings.HasSuffix(r.URL.Path, "/containers/gone/logs"):
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"message":"No such container: gone"}`))
+		case strings.HasSuffix(r.URL.Path, "/containers/up/json"):
+			w.Write([]byte(`{"State":{"Running":true,"ExitCode":0,"StartedAt":"2026-12-11T10:00:00.5Z","Health":{"Status":"starting"}}}`))
+		case strings.HasSuffix(r.URL.Path, "/containers/dead/json"):
+			w.Write([]byte(`{"RestartCount":4,"State":{"Running":false,"Restarting":true,"ExitCode":137,"Health":{"Status":"unhealthy"}}}`))
+		case strings.HasSuffix(r.URL.Path, "/containers/broken/json"):
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasSuffix(r.URL.Path, "/containers/up/logs"):
+			var b bytes.Buffer
+			b.Write(frame(1, "[12:00:00 INFO]: <Steve> hi\n[12:00:01 INFO]: <Alex> <script>x</script>\r\n"))
+			b.Write(frame(2, "a warning\n"))
+			b.Write(frame(1, "last line"))
+			w.Write(b.Bytes())
+		default:
+			return false
+		}
+		return true
+	}
+
+	if st, err := d.State(ctx, "gone"); err != nil || st.Exists {
+		t.Fatalf("missing container: %+v, %v", st, err)
+	}
+	st, err := d.State(ctx, "up")
+	if err != nil || !st.Exists || !st.Running || st.Health != "starting" || st.StartedAt.IsZero() {
+		t.Fatalf("running container: %+v, %v", st, err)
+	}
+	st, err = d.State(ctx, "dead")
+	if err != nil || !st.Exists || st.Running || st.ExitCode != 137 || st.Health != "" || st.Restarts != 4 || !st.Restarting {
+		t.Fatalf("exited container: %+v, %v", st, err)
+	}
+	// An error answer is an error, never "the container does not exist".
+	if st, err := d.State(ctx, "broken"); err == nil {
+		t.Fatalf("a failed inspect was read as %+v", st)
+	}
+
+	if err := d.Stop(ctx, "gone", 90*time.Second); err != nil {
+		t.Fatalf("stop of a missing container: %v", err)
+	}
+	if !strings.Contains(strings.Join(e.seen(), "\n"), "/containers/gone/stop?t=90") {
+		t.Fatalf("stop did not pass the grace period: %v", e.seen())
+	}
+
+	lines, err := d.Logs(ctx, "up", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(lines, "|") != "[12:00:01 INFO]: <Alex> <script>x</script>|a warning|last line" {
+		t.Fatalf("log lines = %q", lines)
+	}
+	if lines, err := d.Logs(ctx, "gone", 10); err != nil || lines != nil {
+		t.Fatalf("logs of a missing container: %q, %v", lines, err)
+	}
+	if err := d.RemoveVolume(ctx, "v1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDocker_EnsureImagePullsOnlyWhenAbsentAndReadsStreamErrors(t *testing.T) {
+	e, d := startEngine(t)
+	ctx := context.Background()
+	have := map[string]bool{"itzg/minecraft-server:stable": true}
+	pullErr := ""
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/json") && strings.Contains(r.URL.Path, "/images/"):
+			name := strings.TrimSuffix(strings.SplitN(r.URL.Path, "/images/", 2)[1], "/json")
+			if !have[name] {
+				w.WriteHeader(http.StatusNotFound)
+				w.Write([]byte(`{"message":"No such image"}`))
+				return true
+			}
+			w.Write([]byte(`{}`))
+		case strings.HasSuffix(r.URL.Path, "/images/create"):
+			q := r.URL.Query()
+			io.WriteString(w, `{"status":"Pulling from `+q.Get("fromImage")+`"}`+"\n")
+			if pullErr != "" {
+				io.WriteString(w, `{"error":"`+pullErr+`"}`+"\n")
+				return true
+			}
+			have[q.Get("fromImage")+":"+q.Get("tag")] = true
+			io.WriteString(w, `{"status":"Downloaded"}`+"\n")
+		default:
+			return false
+		}
+		return true
+	}
+
+	if err := d.EnsureImage(ctx, "itzg/minecraft-server:stable"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(e.seen(), "\n"); strings.Contains(got, "images/create") {
+		t.Fatalf("pulled an image the host already has:\n%s", got)
+	}
+	if err := d.EnsureImage(ctx, "registry.example:5000/mc/server"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(e.seen(), "\n"); !strings.Contains(got, "fromImage=registry.example%3A5000%2Fmc%2Fserver&tag=latest") {
+		t.Fatalf("pull request:\n%s", got)
+	}
+	// The Engine answers 200 and reports the failure inside the stream.
+	pullErr = "manifest unknown"
+	if err := d.EnsureImage(ctx, "itzg/minecraft-server:nope"); err == nil || !strings.Contains(err.Error(), "manifest unknown") {
+		t.Fatalf("a failed pull was read as success: %v", err)
+	}
+}
+
+func TestDocker_NoSocketIsUnavailable(t *testing.T) {
+	d := NewDocker(filepath.Join(t.TempDir(), "no.sock"))
+	ctx := context.Background()
+	if err := d.Ping(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("ping: %v", err)
+	}
+	if _, err := d.State(ctx, "c"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("state must be an error when the Engine is away, got %v", err)
+	}
+	if err := d.Run(ctx, Spec{Name: "c", Image: "i"}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("run: %v", err)
+	}
+}
+
+func TestDemux_RefusesUnframedText(t *testing.T) {
+	if _, err := demux(strings.NewReader("plain text that is not framed at all")); err == nil {
+		t.Fatal("unframed text was accepted")
+	}
+	// A stream cut inside a frame keeps the part that arrived.
+	cut := append(frame(1, "whole\n"), frame(1, "partial line")[:12]...)
+	out, err := demux(bytes.NewReader(cut))
+	if err != nil || string(out) != "whole\npart" {
+		t.Fatalf("cut stream = %q, %v", out, err)
+	}
+}

@@ -23,6 +23,8 @@ import (
 	"golang.org/x/term"
 
 	"github.com/TysonLabs/blockyard/internal/auth"
+	"github.com/TysonLabs/blockyard/internal/runtime"
+	"github.com/TysonLabs/blockyard/internal/servers"
 	"github.com/TysonLabs/blockyard/internal/store"
 	"github.com/TysonLabs/blockyard/internal/web"
 )
@@ -65,6 +67,22 @@ func main() {
 	}
 }
 
+// defaultDockerSocket is the Engine socket to use when none is named: the
+// system socket when it exists, else Docker Desktop's per-user socket.
+func defaultDockerSocket() string {
+	const system = "/var/run/docker.sock"
+	if _, err := os.Stat(system); err == nil {
+		return system
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		user := filepath.Join(home, ".docker", "run", "docker.sock")
+		if _, err := os.Stat(user); err == nil {
+			return user
+		}
+	}
+	return system
+}
+
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -90,6 +108,7 @@ func serve(args []string) error {
 	addr := fs.String("addr", envOr("BLOCKYARD_ADDR", ":8080"), "address to listen on")
 	dataDir := fs.String("data", envOr("BLOCKYARD_DATA", "./data"), "data directory")
 	cookieSecure := fs.Bool("cookie-secure", false, "mark cookies Secure (set when served over HTTPS)")
+	dockerSock := fs.String("docker", envOr("BLOCKYARD_DOCKER", defaultDockerSocket()), "path of the Docker Engine socket")
 	fs.Parse(args)
 	if fs.NArg() != 0 {
 		return fmt.Errorf("serve takes no arguments, got %q", fs.Args())
@@ -105,7 +124,24 @@ func serve(args []string) error {
 	}
 	defer st.Close()
 
-	srv, err := web.New(ctx, web.Config{CookieSecure: *cookieSecure, Version: version}, st, log)
+	rt := runtime.NewDocker(*dockerSock)
+	mgr, err := servers.New(ctx, st, rt, log)
+	if err != nil {
+		return err
+	}
+	defer mgr.Close()
+	if err := rt.Ping(ctx); err != nil {
+		// Not fatal: accounts and the audit log work without Docker, and
+		// the pages say that Docker is not answering.
+		log.Warn("docker is not answering; servers cannot start until it does", "socket", *dockerSock, "error", err)
+	}
+	// Make containers match the database: start what should run, stop what
+	// should not.
+	if err := mgr.Reconcile(ctx); err != nil {
+		return fmt.Errorf("read servers: %w", err)
+	}
+
+	srv, err := web.New(ctx, web.Config{CookieSecure: *cookieSecure, Version: version}, st, mgr, log)
 	if err != nil {
 		return err
 	}

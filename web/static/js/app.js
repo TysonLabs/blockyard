@@ -125,6 +125,30 @@
     });
   });
 
+  // A log box opens at its newest line, which is the last one.
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("[data-scroll-end]").forEach(function (el) { el.scrollTop = el.scrollHeight; });
+  });
+
+  // A page that shows a server changing state asks to be reloaded with
+  // data-refresh="<seconds>". The reload waits while a person is typing or
+  // has a confirm step open.
+  document.addEventListener("DOMContentLoaded", function () {
+    var el = document.querySelector("[data-refresh]");
+    if (!el) return;
+    var seconds = Math.max(2, parseInt(el.getAttribute("data-refresh"), 10) || 5);
+    var tick = function () {
+      var a = document.activeElement;
+      var typing = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.tagName === "SELECT");
+      if (typing || document.querySelector("form[data-confirm] .btn-danger-solid") || document.hidden) {
+        setTimeout(tick, 1000);
+        return;
+      }
+      window.location.reload();
+    };
+    setTimeout(tick, seconds * 1000);
+  });
+
   // A success flash leaves by itself; an error stays until the next page.
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-flash-dismiss]").forEach(function (el) {

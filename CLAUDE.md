@@ -7,8 +7,9 @@ here.
 
 Blockyard is a self-hosted portal that will let a kid run the family's Minecraft servers
 inside limits a parent sets. **Built today:** accounts, sign-in, parent and server-manager
-roles, and the audit log. **Planned, not built:** server management, the chat archive, mods
-and backups. One Go
+roles, the audit log, parent settings, and Minecraft Java servers in Docker containers
+(create, change, start, stop, restart, delete, restore, purge). **Planned, not built:** the
+chat archive, a console, Bedrock players, mods and backups. One Go
 binary, `html/template` pages, Tailwind CSS v4 + Alpine.js (compiled and vendored, no CDN),
 SQLite. Read [docs/README.md](docs/README.md) first; [docs/roadmap.md](docs/roadmap.md)
 holds what is planned and the decisions already made.
@@ -45,6 +46,13 @@ The gate is `make vet && make test && make build && make css-check`.
 - **Never log or store** a password, a session token, or text typed into the username box
   for an account that does not exist.
 - **Product limits belong on a parent settings page**, with a default, not in a constant.
+- **Docker is reached only through `internal/runtime`**, and only `internal/servers` calls
+  it. A value a person typed reaches a container only after `store` validated it; never
+  build a container option from free text.
+- **"Docker did not answer" is unknown**, never stopped or absent.
+- **A request never waits for Docker.** It stores the wish and wakes the worker. See
+  "Servers: desired state" in [docs/architecture.md](docs/architecture.md).
+- **Log lines and chat are untrusted text** from other people's children.
 - **Migrations are append-only**: add `internal/store/migrations/NNNN_name.sql`; never edit
   one that has shipped.
 - **No new runtime dependency** without a reason stated in the pull request.

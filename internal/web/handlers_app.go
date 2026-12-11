@@ -9,10 +9,6 @@ import (
 	"github.com/TysonLabs/blockyard/internal/store"
 )
 
-func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	s.render(w, r, http.StatusOK, "app", "home", pageData{Title: "Home", ActiveNav: "home"})
-}
-
 func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusOK, "app", "account", pageData{Title: "Your account", ActiveNav: "account"})
 }

@@ -11,12 +11,15 @@ There is no separate front-end build at run time and no external service.
 | `cmd/blockyard` | The command line: `serve`, `passwd`, `version` |
 | `internal/store` | SQLite storage: accounts, sessions, audit log, migrations |
 | `internal/auth` | Password hashing (Argon2id) and the sign-in throttle |
+| `internal/runtime` | The container operations Blockyard needs, as an interface. `Docker` speaks the Engine API over the unix socket; `Fake` is the in-memory one for tests |
+| `internal/servers` | The manager: turns the desired state in the database into containers |
 | `internal/web` | HTTP server: routes, the guard, handlers, rendering, static files |
 | `web` (package `webassets`) | Embeds `web/templates` and `web/static` into the binary |
 | `tools/css` | Node toolchain that compiles the CSS and vendors Alpine, Inter and the icons. Build time only |
 
-`internal/web` depends on `internal/store` and `internal/auth`. `internal/store` and
-`internal/auth` depend on nothing of Blockyard's.
+`internal/web` depends on `internal/store`, `internal/auth` and `internal/servers`.
+`internal/servers` depends on `internal/store` and `internal/runtime`. `internal/store`,
+`internal/auth` and `internal/runtime` depend on nothing of Blockyard's.
 
 ## A request
 
@@ -69,6 +72,38 @@ parent-only area must be added to that rule.
 Refusals a person should read (`store.ErrLastParent`, `auth.ErrWeakPassword` and the rest
 of the `refusals` list in `internal/web/handlers_auth.go`) are fixed sentences. Any other
 error is logged and shown as a generic failure; an error's own text never reaches a page.
+
+## Servers: desired state
+
+The database says what a person asked for: each server is `desired = running` or
+`stopped`. Containers are made to match it.
+
+1. A request (start, stop, restart, delete) writes the wish in one transaction with its
+   limit checks and its audit row (`store.SetDesired` and friends), wakes the server's
+   worker, and returns. It never waits for Docker.
+2. One worker per server (`servers.Manager`) reads the server fresh and converges: it
+   pulls the image, replaces and starts the container, or stops and removes it. A request
+   that arrives while it works makes it go round again, so the last wish wins. After a long
+   image pull it reads the wish again before it starts anything.
+3. Workers run on their own context, not the request's: the wish is already stored, so the
+   work must finish even if the browser goes away.
+4. A page asks `Manager.Status`, which combines the worker's phase, the stored wish and the
+   container's state. A failed round leaves a fixed sentence; the error's own text goes to
+   the log only.
+5. At start-up `Manager.Reconcile` wakes every worker.
+
+A container is never edited. Start always replaces it from the stored choices
+(`Manager.Spec`), and stop removes it. The world lives in a named volume that only a
+parent's purge removes. The purge removes the volume first and records it second: a
+failure between the two leaves a repeatable purge, never a world reported gone that still
+exists.
+
+`runtime.ErrUnavailable` means Docker did not answer. Callers treat that as "unknown",
+never as "stopped" or "absent".
+
+To add a choice to a server: a column in a new migration, the field in `store.Server` and
+`store.ServerInput` with its validation in `normalize`, the environment variable in
+`Manager.Spec`, the form field, the docs table in [security.md](security.md).
 
 ## Static files
 

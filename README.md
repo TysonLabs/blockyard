@@ -10,20 +10,31 @@ two parents, one or more kids who want new servers and mods all the time.
 
 ## Status
 
-Early. This build has the foundation only:
+Early. This build has:
 
 - First-run setup with a one-time code printed on the host.
 - Accounts with two roles: **parent** and **server manager**.
 - Sign-in with a throttle on wrong passwords, sessions, sign-out.
 - A parent-only People page (add an account, set a password, disable, enable).
 - A parent-only, append-only audit log.
+- **Minecraft Java servers in Docker containers**: create, change, start, stop, restart and
+  delete, with the newest log lines on the page.
+- **Parent settings**: how many servers may exist and run, memory per server, the network
+  port range, and which server types are allowed.
+- **Deletes keep the world.** Only a parent can restore a deleted server or remove its
+  world for good.
 
-Minecraft server management, the chat archive and mod installs are **not built yet**. The
+The chat archive, a console, Bedrock players, mods and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).
+
+The server features are tested against a real Docker Engine up to the point where the
+Minecraft image downloads the game. A full start on a home network is the first thing to
+check on a new install: see [docs/operations.md](docs/operations.md).
 
 ## Quick start
 
-You need Go 1.26 or newer. Node is needed only to change styles.
+You need Go 1.26 or newer, and Docker (Docker Desktop, OrbStack or Docker Engine) on the
+host to run servers. Node is needed only to change styles.
 
 ```sh
 make build
@@ -31,8 +42,11 @@ make build
 ```
 
 Blockyard prints a setup code on its first start. Open `http://<host>:8080/setup`, enter the
-code, and create the first parent account. Then add an account for your kid on the People
-page.
+code, and create the first parent account. Then:
+
+1. Open **Settings**, accept the Minecraft EULA, and check the limits.
+2. Add an account for your kid on **People**.
+3. Your kid signs in and makes the first server.
 
 Locked out? On the host: `./bin/blockyard passwd <username>`.
 

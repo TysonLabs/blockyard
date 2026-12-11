@@ -1,33 +1,74 @@
 {{define "content"}}
-<div>
-  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Hello, {{.User.DisplayName}}</h1>
-  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">You are signed in as a {{if eq .User.Role "parent"}}parent{{else}}server manager{{end}}.</p>
+{{$d := .Data}}
+{{$isParent := eq .User.Role "parent"}}
+{{if $d.Busy}}<div hidden data-refresh="4"></div>{{end}}
+
+<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div>
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Servers</h1>
+    {{if not $d.LoadError}}
+    <p class="text-sm font-medium text-slate-600 dark:text-slate-400">{{len $d.Rows}} of {{$d.Settings.MaxServers}} servers. {{$d.Running}} of {{$d.Settings.MaxRunning}} may run at once.</p>
+    {{end}}
+  </div>
+  {{if and (not $d.LoadError) $d.Settings.EULAAccepted}}
+  <div class="flex gap-2">
+    <a href="/servers/new" class="btn-primary">{{template "icon-plus" "size-4"}} New server</a>
+  </div>
+  {{end}}
 </div>
 
-<div class="card">
+{{if $d.LoadError}}
+{{template "load-error" "The servers are unavailable right now."}}
+{{else}}
+
+{{if not $d.Settings.EULAAccepted}}
+<div role="status" class="banner-notice">
+  {{if $isParent}}
+  Before the first server can be made, accept the Minecraft End User License Agreement in <a href="/settings" class="font-semibold underline">Settings</a>.
+  {{else}}
+  A parent must finish the setup in Settings before the first server can be made.
+  {{end}}
+</div>
+{{end}}
+{{if $d.RuntimeDown}}
+{{template "load-error" "Docker is not answering on the host, so servers cannot start and their state is unknown. A parent must check that Docker is running."}}
+{{end}}
+
+<div class="card overflow-hidden">
+  {{if $d.Rows}}
+  <div class="min-w-full overflow-x-auto">
+    <table class="min-w-full align-middle text-sm">
+      <thead>
+        <tr class="border-b-2 border-slate-100 dark:border-slate-800">
+          <th class="th">Name</th>
+          <th class="th">Status</th>
+          <th class="th">Type</th>
+          <th class="th">Version</th>
+          <th class="th">Memory</th>
+          <th class="th">Port</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $d.Rows}}
+        <tr class="border-b border-slate-100 last:border-b-0 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50">
+          <td class="td"><a href="/servers/{{.S.ID}}" class="font-medium text-emerald-600 hover:text-emerald-800 dark:text-emerald-400">{{.S.Name}}</a></td>
+          <td class="td"><span class="{{pill .St.Code}}">{{statusLabel .St.Code}}</span></td>
+          <td class="td">{{.S.Kind.Label}}</td>
+          <td class="td font-mono text-slate-600 dark:text-slate-400">{{.S.Version}}</td>
+          <td class="td whitespace-nowrap text-slate-600 dark:text-slate-400">{{gb .S.MemoryMB}}</td>
+          <td class="td font-mono text-slate-600 dark:text-slate-400">{{.S.Port}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
   <div class="flex flex-col items-center gap-2 px-4 py-12 text-center">
     {{template "icon-server-stack" "size-10 text-slate-200 dark:text-slate-700"}}
     <p class="text-sm font-medium text-slate-500 dark:text-slate-400">No Minecraft servers yet.</p>
-    <p class="max-w-md text-xs text-slate-500 dark:text-slate-400">This build of Blockyard has accounts and the audit log. Server management is not in this build.</p>
+    {{if $d.Settings.EULAAccepted}}<a href="/servers/new" class="btn-primary mt-2">{{template "icon-plus" "size-4"}} New server</a>{{end}}
   </div>
-</div>
-
-{{if eq .User.Role "parent"}}
-<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-  <a href="/people" class="card group flex items-start gap-3 p-5 hover:border-emerald-300 dark:hover:border-emerald-800">
-    {{template "icon-users" "size-5 flex-none text-emerald-600 dark:text-emerald-400"}}
-    <span>
-      <span class="block text-sm font-semibold text-slate-900 dark:text-white">People</span>
-      <span class="block text-sm text-slate-500 dark:text-slate-400">Add an account for your child, set a new password, or disable an account.</span>
-    </span>
-  </a>
-  <a href="/audit" class="card group flex items-start gap-3 p-5 hover:border-emerald-300 dark:hover:border-emerald-800">
-    {{template "icon-clipboard-document-list" "size-5 flex-none text-emerald-600 dark:text-emerald-400"}}
-    <span>
-      <span class="block text-sm font-semibold text-slate-900 dark:text-white">Audit log</span>
-      <span class="block text-sm text-slate-500 dark:text-slate-400">See every sign-in, failed sign-in and account change.</span>
-    </span>
-  </a>
+  {{end}}
 </div>
 {{end}}
 {{end}}

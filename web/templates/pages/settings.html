@@ -1,0 +1,83 @@
+{{define "content"}}
+{{$d := .Data}}
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Settings</h1>
+  <p class="text-sm font-medium text-slate-600 dark:text-slate-400">The limits server managers work inside. Only a parent can change them. Every change is in the audit log.</p>
+</div>
+
+{{if not $d.RuntimeUp}}
+{{template "load-error" "Docker is not answering on the host. Servers cannot start until it does. Start Docker, or start Blockyard with -docker <socket path>."}}
+{{end}}
+
+<form method="post" action="/settings" class="max-w-3xl space-y-6">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{template "form-error" .Error}}
+
+  <div class="card p-5">
+    <h2 class="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Minecraft license</h2>
+    <p class="mb-3 text-sm text-slate-600 dark:text-slate-400">Mojang requires whoever runs a Minecraft server to accept its End User License Agreement. Read it at <a href="https://aka.ms/MinecraftEULA" rel="noopener noreferrer" target="_blank" class="font-medium text-emerald-700 underline dark:text-emerald-400">aka.ms/MinecraftEULA</a>. No server starts without this.</p>
+    <label class="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+      <input type="checkbox" name="eula_accepted" value="1" class="mt-0.5 size-4 rounded border-slate-300 accent-emerald-600" {{if $d.S.EULAAccepted}}checked{{end}}>
+      <span>I have read the Minecraft End User License Agreement and I accept it for the servers Blockyard runs.</span>
+    </label>
+  </div>
+
+  <div class="card space-y-4 p-5">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Limits</h2>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div>
+        <label for="max_servers" class="field-label">Servers that may exist</label>
+        <input id="max_servers" name="max_servers" type="number" min="1" max="50" value="{{$d.MaxServers}}" class="field" required>
+        <p class="field-help">1 to 50. Deleted servers do not count.</p>
+      </div>
+      <div>
+        <label for="max_running" class="field-label">Servers running at once</label>
+        <input id="max_running" name="max_running" type="number" min="1" max="20" value="{{$d.MaxRunning}}" class="field" required>
+        <p class="field-help">1 to 20.</p>
+      </div>
+      <div>
+        <label for="max_memory_mb" class="field-label">Most memory for one server (MB)</label>
+        <input id="max_memory_mb" name="max_memory_mb" type="number" min="1024" max="32768" step="512" value="{{$d.MaxMemoryMB}}" class="field" required>
+        <p class="field-help">1024 to 32768. The host uses about a quarter more than this, plus 512 MB, for each running server.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card space-y-4 p-5">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Network</h2>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div>
+        <label for="port_first" class="field-label">First port</label>
+        <input id="port_first" name="port_first" type="number" min="1024" max="65535" value="{{$d.PortFirst}}" class="field font-mono" required>
+      </div>
+      <div>
+        <label for="port_count" class="field-label">Number of ports</label>
+        <input id="port_count" name="port_count" type="number" min="1" max="100" value="{{$d.PortCount}}" class="field font-mono" required>
+      </div>
+      <div>
+        <label for="public_host" class="field-label">Address for friends</label>
+        <input id="public_host" name="public_host" type="text" value="{{$d.S.PublicHost}}" class="field font-mono" maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+    </div>
+    <p class="field-help">Each new server gets the lowest free TCP port in this range{{if $d.PortLast}} (now {{$d.S.PortFirst}} to {{$d.PortLast}}){{end}}. Forward the whole range on your router once. The address is optional: the host name or IP address friends type. It is only shown on the server pages.</p>
+  </div>
+
+  <div class="card space-y-4 p-5">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Server types</h2>
+    <label class="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+      <input type="checkbox" name="allow_partial_chat" value="1" class="mt-0.5 size-4 rounded border-slate-300 accent-emerald-600" {{if $d.S.AllowPartialChat}}checked{{end}}>
+      <span>Allow Fabric and Vanilla servers.</span>
+    </label>
+    <p class="field-help">Paper writes public chat and private messages (/msg, /tell) to the server log. Fabric and Vanilla write public chat; whether they write private messages is not verified. Leave this off to keep every server on Paper.</p>
+    <div>
+      <label for="image" class="field-label">Container image</label>
+      <input id="image" name="image" type="text" value="{{$d.S.Image}}" class="field font-mono" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <p class="field-help">The image every server runs. Change it only if you know why.</p>
+    </div>
+  </div>
+
+  <div class="flex gap-2">
+    <button type="submit" class="btn-primary min-h-11 px-4">Save settings</button>
+  </div>
+</form>
+{{end}}

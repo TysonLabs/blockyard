@@ -208,6 +208,12 @@ var refusals = []error{
 	auth.ErrWeakPassword,
 	store.ErrUsernameTaken, store.ErrBadUsername, store.ErrBadDisplayName, store.ErrBadRole,
 	store.ErrLastParent, store.ErrSelf,
+
+	store.ErrBadServerName, store.ErrServerNameTaken, store.ErrBadKind, store.ErrKindNotAllowed, store.ErrBadVersion,
+	store.ErrBadMemory, store.ErrBadMOTD, store.ErrBadGameRule, store.ErrBadPlayerName, store.ErrTooManyPlayers, store.ErrOperatorNotAllowed,
+	store.ErrEULA, store.ErrServerLimit, store.ErrRunningLimit, store.ErrNoFreePort, store.ErrServerDeleted,
+	store.ErrNotDeleted, store.ErrPurged, store.ErrNotRunning,
+	store.ErrBadImage, store.ErrBadPublicHost, store.ErrBadLimit, store.ErrBadPortRange,
 }
 
 func isRefusal(err error) bool {

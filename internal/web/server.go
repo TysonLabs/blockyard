@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/TysonLabs/blockyard/internal/auth"
+	"github.com/TysonLabs/blockyard/internal/servers"
 	"github.com/TysonLabs/blockyard/internal/store"
 )
 
@@ -44,6 +45,7 @@ type Config struct {
 type Server struct {
 	cfg      Config
 	store    *store.Store
+	mgr      *servers.Manager
 	log      *slog.Logger
 	pages    *pageSet
 	assets   *assetSet
@@ -58,7 +60,7 @@ type Server struct {
 
 // New builds a server. When the database has no account yet it creates the
 // one-time setup code; read it with SetupCode and show it on the host.
-func New(ctx context.Context, cfg Config, st *store.Store, log *slog.Logger) (*Server, error) {
+func New(ctx context.Context, cfg Config, st *store.Store, mgr *servers.Manager, log *slog.Logger) (*Server, error) {
 	pages, err := loadPages()
 	if err != nil {
 		return nil, err
@@ -79,6 +81,7 @@ func New(ctx context.Context, cfg Config, st *store.Store, log *slog.Logger) (*S
 		decoyHash: decoy,
 		cfg:       cfg,
 		store:     st,
+		mgr:       mgr,
 		log:       log,
 		pages:     pages,
 		assets:    assets,
@@ -166,6 +169,24 @@ func (s *Server) routes() []route {
 		{"POST /people/{id}/enable", accessParent, s.handlePersonEnable},
 
 		{"GET /audit", accessParent, s.handleAudit},
+
+		// Servers: any signed-in account works inside the parent's limits.
+		{"GET /servers/new", accessUser, s.handleServerNew},
+		{"POST /servers", accessUser, s.handleServerCreate},
+		{"GET /servers/{id}", accessUser, s.handleServer},
+		{"GET /servers/{id}/edit", accessUser, s.handleServerEdit},
+		{"POST /servers/{id}", accessUser, s.handleServerUpdate},
+		{"POST /servers/{id}/start", accessUser, s.handleServerStart},
+		{"POST /servers/{id}/stop", accessUser, s.handleServerStop},
+		{"POST /servers/{id}/restart", accessUser, s.handleServerRestart},
+		{"POST /servers/{id}/delete", accessUser, s.handleServerDelete},
+
+		// The limits, and what happens to a deleted server's world.
+		{"GET /settings", accessParent, s.handleSettings},
+		{"POST /settings", accessParent, s.handleSettingsSave},
+		{"GET /trash", accessParent, s.handleTrash},
+		{"POST /trash/{id}/restore", accessParent, s.handleTrashRestore},
+		{"POST /trash/{id}/purge", accessParent, s.handleTrashPurge},
 	}
 }
 

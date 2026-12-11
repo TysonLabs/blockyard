@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/TysonLabs/blockyard/internal/auth"
+	"github.com/TysonLabs/blockyard/internal/runtime"
+	"github.com/TysonLabs/blockyard/internal/servers"
 	"github.com/TysonLabs/blockyard/internal/store"
 )
 
@@ -29,6 +31,8 @@ type env struct {
 	store *store.Store
 	srv   *Server
 	ts    *httptest.Server
+	rt    *runtime.Fake
+	mgr   *servers.Manager
 }
 
 // newEnv starts a server on an empty database (setup not done).
@@ -44,13 +48,22 @@ func newEnv(t *testing.T) *env {
 
 func startEnv(t *testing.T, st *store.Store) *env {
 	t.Helper()
-	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test"}, st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	rt := runtime.NewFake()
+	mgr, err := servers.New(context.Background(), st, rt, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test"}, st, mgr, log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(srv.Handler())
+	// Close order matters: the HTTP server first, then the workers, then
+	// (registered earlier, so run later) the database.
+	t.Cleanup(mgr.Close)
 	t.Cleanup(ts.Close)
-	return &env{t: t, store: st, srv: srv, ts: ts}
+	return &env{t: t, store: st, srv: srv, ts: ts, rt: rt, mgr: mgr}
 }
 
 // newEnvWithFamily starts a server that already has a parent ("dana") and a
@@ -246,10 +259,13 @@ func TestRoutes_AccessMatrix(t *testing.T) {
 		}
 
 		// The policy is stated here, apart from the route table: every
-		// /people and /audit route is for a parent only. A route registered
+		// /people, /audit, /settings and /trash route is for a parent only. A route registered
 		// at a lower level fails here instead of skipping the checks below.
 		if f := strings.Fields(rt.pattern); len(f) == 2 {
-			parentArea := strings.HasPrefix(f[1], "/people") || strings.HasPrefix(f[1], "/audit")
+			parentArea := false
+			for _, area := range []string{"/people", "/audit", "/settings", "/trash"} {
+				parentArea = parentArea || strings.HasPrefix(f[1], area)
+			}
 			if parentArea != (rt.access == accessParent) {
 				t.Errorf("%s: parent-only area is %v but the route is registered as parent-only %v", rt.pattern, parentArea, rt.access == accessParent)
 			}
@@ -327,7 +343,7 @@ func TestSetup_Flow(t *testing.T) {
 		t.Fatalf("setup: %d %q %s", r.status, r.location, r.body)
 	}
 	// Setup signs the new parent in.
-	if r := b.get("/"); r.status != http.StatusOK || !strings.Contains(r.body, "Hello, Dana") {
+	if r := b.get("/"); r.status != http.StatusOK || !strings.Contains(r.body, "No Minecraft servers yet") || !strings.Contains(r.body, "Dana") {
 		t.Fatalf("home after setup: %d", r.status)
 	}
 	u, err := e.store.UserByUsername(context.Background(), "dana")

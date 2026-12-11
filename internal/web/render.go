@@ -44,6 +44,16 @@ var flashes = map[string]flash{
 	"person_password":  {"success", "Password changed. That account's sessions are ended."},
 	"account_password": {"success", "Password changed. Your other sessions are ended."},
 	"signed_out":       {"success", "You are signed out."},
+
+	"server_created":    {"success", "Server created. Press Start when you are ready."},
+	"server_saved":      {"success", "Saved. A running server uses the changes after its next restart."},
+	"server_starting":   {"success", "The server is starting."},
+	"server_stopping":   {"success", "The server is stopping. It saves the world first."},
+	"server_restarting": {"success", "The server is restarting."},
+	"server_deleted":    {"success", "Server deleted. Its world is kept until a parent removes it."},
+	"server_restored":   {"success", "Server restored. It is stopped and may have a new port."},
+	"server_purged":     {"success", "The world was deleted for good."},
+	"settings_saved":    {"success", "Settings saved."},
 }
 
 func (s *Server) setFlash(w http.ResponseWriter, code string) {
@@ -76,10 +86,12 @@ type pageSet struct {
 func loadPages() (*pageSet, error) {
 	ps := &pageSet{pages: map[string]*template.Template{}, loc: time.Local}
 	funcs := template.FuncMap{
-		"asset":    func(name string) string { return ps.asset(name) },
-		"datetime": ps.datetime,
-		"initial":  initial,
-		"pill":     pillClass,
+		"asset":       func(name string) string { return ps.asset(name) },
+		"datetime":    ps.datetime,
+		"initial":     initial,
+		"pill":        pillClass,
+		"gb":          gigabytes,
+		"statusLabel": statusLabel,
 	}
 	shared := []string{"templates/layouts/*.html", "templates/partials/*.html", "templates/partials/icons/*.html"}
 	names, err := fs.Glob(webassets.FS, "templates/pages/*.html")
@@ -116,14 +128,43 @@ func initial(name string) string {
 // colour themselves.
 func pillClass(status string) string {
 	switch status {
-	case "active", "parent":
+	case "active", "parent", "running":
 		return "pill pill-success"
-	case "disabled":
+	case "disabled", "problem":
 		return "pill pill-danger"
+	case "starting", "stopping", "downloading":
+		return "pill pill-warning"
 	case "manager":
 		return "pill pill-info"
 	}
 	return "pill pill-neutral"
+}
+
+// statusLabel is the word shown in a server's status pill.
+func statusLabel(code string) string {
+	switch code {
+	case "running":
+		return "Running"
+	case "starting":
+		return "Starting"
+	case "downloading":
+		return "Downloading"
+	case "stopping":
+		return "Stopping"
+	case "stopped":
+		return "Stopped"
+	case "problem":
+		return "Problem"
+	}
+	return "Unknown"
+}
+
+// gigabytes shows a memory size in MB as "2 GB" or "1.5 GB".
+func gigabytes(mb int) string {
+	if mb%1024 == 0 {
+		return fmt.Sprintf("%d GB", mb/1024)
+	}
+	return fmt.Sprintf("%.1f GB", float64(mb)/1024)
 }
 
 // render writes a page inside a layout ("app" or "auth"). The page is built

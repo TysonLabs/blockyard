@@ -30,7 +30,7 @@
     <a href="/" class="{{$base}} {{if eq .ActiveNav "home"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "home"}}aria-current="page"{{end}}
       :title="$store.nav.mini ? $el.textContent.trim() : null">
       {{if eq .ActiveNav "home"}}{{template "icon-server-stack" $icoOn}}{{else}}{{template "icon-server-stack" $ico}}{{end}}
-      <span class="lg:mini:sr-only">Home</span>
+      <span class="lg:mini:sr-only">Servers</span>
     </a>
 
     {{if $isParent}}
@@ -45,6 +45,16 @@
       :title="$store.nav.mini ? $el.textContent.trim() : null">
       {{if eq .ActiveNav "audit"}}{{template "icon-clipboard-document-list" $icoOn}}{{else}}{{template "icon-clipboard-document-list" $ico}}{{end}}
       <span class="lg:mini:sr-only">Audit log</span>
+    </a>
+    <a href="/trash" class="{{$base}} {{if eq .ActiveNav "trash"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "trash"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "trash"}}{{template "icon-trash" $icoOn}}{{else}}{{template "icon-trash" $ico}}{{end}}
+      <span class="lg:mini:sr-only">Deleted servers</span>
+    </a>
+    <a href="/settings" class="{{$base}} {{if eq .ActiveNav "settings"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "settings"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "settings"}}{{template "icon-cog-6-tooth" $icoOn}}{{else}}{{template "icon-cog-6-tooth" $ico}}{{end}}
+      <span class="lg:mini:sr-only">Settings</span>
     </a>
     {{end}}
   </div>

@@ -21,6 +21,7 @@ For the parent who runs Blockyard.
 | `-addr` | `BLOCKYARD_ADDR` | `:8080` | Address to listen on |
 | `-data` | `BLOCKYARD_DATA` | `./data` | Data directory. Created with owner-only permissions |
 | `-cookie-secure` | | off | Mark cookies Secure. Set it only when you serve Blockyard over HTTPS |
+| `-docker` | `BLOCKYARD_DOCKER` | `/var/run/docker.sock`, else `~/.docker/run/docker.sock` | Path of the Docker Engine socket |
 
 Stop it with Ctrl-C or `SIGTERM`. It finishes open requests first (up to 15 seconds).
 
@@ -45,6 +46,95 @@ Running it as a service at boot (launchd on macOS) is not documented yet. See
 The code proves that you can read the host's console. It works once. A new code is made at
 each start until the first account exists. Five wrong codes from one address lock setup
 from that address for 15 minutes.
+
+## Docker
+
+Blockyard runs each Minecraft server as a Docker container, through the Docker Engine
+socket. Install Docker Desktop, OrbStack or Docker Engine on the host and make sure it
+starts at boot.
+
+- Blockyard needs no Docker to start. Without it, accounts and the audit log work, and the
+  pages say "Docker is not answering".
+- Whoever can use the Docker socket controls the host. Run Blockyard as your own user, and
+  give the kid no account on the host. See [security.md](security.md).
+- Each server is one container named `blockyard-<install>-<id>` and one volume named
+  `blockyard-<install>-<id>-data` that holds its world. `<install>` is a random name made
+  once per data directory, so two installs on one host never share a world.
+- Containers restart by themselves after a crash or a reboot of the host (`unless-stopped`).
+  When Blockyard starts it also makes the containers match its database: it starts what
+  should run and stops what should not.
+- The first start of the first server downloads the image (about 800 MB).
+
+## Settings (parent)
+
+Open **Settings**. A server manager cannot open or change it. Every change is in the audit
+log with the old and the new value.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Minecraft license | not accepted | Mojang's EULA must be accepted by whoever runs a server. No server can be made or started without it. Read it at https://aka.ms/MinecraftEULA |
+| Servers that may exist | 5 | Deleted servers do not count |
+| Servers running at once | 2 | A start past the limit is refused |
+| Most memory for one server | 4096 MB | The Java heap. The container may use a quarter more plus 512 MB |
+| First port, number of ports | 25565, 10 | Each new server gets the lowest free TCP port of this range |
+| Address for friends | empty | Shown on the server pages. Display only |
+| Allow Fabric and Vanilla servers | off | Paper logs private messages; for the other types that is not verified |
+| Container image | `itzg/minecraft-server:stable` | The image every server runs |
+
+Lowering a limit never stops or changes an existing server. It applies to the next start,
+the next new server, or the next change of that value.
+
+### Size the limits to the host
+
+Each running server can use up to its memory setting × 1.25 + 512 MB. With the defaults
+(2 running, 4096 MB) that is up to 11.3 GB. Keep that below the host's memory, or below
+Docker's own memory limit when you use Docker Desktop.
+
+### Router
+
+Forward the whole port range (TCP) to the host once. New servers then work without another
+router change. Blockyard's own port (`-addr`) must not be forwarded.
+
+## Servers
+
+Any signed-in account can create, change, start, stop, restart and delete servers, inside
+the limits.
+
+- **Players who may join** is the allow list. Only these Java Edition names can join; with
+  an empty list nobody can. Every operator must also be on it. Each start makes the
+  server's own lists match the page exactly.
+- Servers always check accounts with Mojang (online mode). There is no switch for it.
+- A change to a running server applies at its next restart.
+- **Stop** gives Minecraft 60 seconds to save the world, and the container 90.
+- **Delete** stops the server and hides it. Its name and port become free. Its world is
+  kept.
+- **Deleted servers** (parent): **Restore** brings a server back, stopped, possibly on a new
+  port. **Delete world** removes the world for good. Nothing can undo that.
+
+### Status
+
+| Status | Meaning |
+|---|---|
+| Stopped | No container |
+| Downloading | Docker is pulling the image |
+| Starting | The container runs and Minecraft is still loading |
+| Running | Minecraft answers the image's health check |
+| Stopping | Saving and shutting down |
+| Problem | It should run and does not, it does not answer, or it keeps restarting. The page says which, and the log below shows why |
+| Unknown | Docker did not answer. The server may be running |
+
+### First server on a new install
+
+This build's start-up is tested against Docker up to the image's download of the game.
+Check these once on your own network:
+
+1. Start a server and wait for **Running** (a new world takes one to three minutes).
+2. Join it with a player on the allow list. Try once with a player who is not on it.
+3. Remove a name from the allow list, restart, and check that the player can no longer join.
+
+If a start ends in **Problem** with `SSLHandshakeException` or `unable to find valid
+certification path` in the log, the network replaces TLS certificates (some company
+networks and security tools do). The image then cannot download Minecraft.
 
 ## Accounts
 
@@ -79,10 +169,15 @@ Everything is in the data directory:
 
 | File | Contents |
 |---|---|
-| `blockyard.db` | Accounts (password hashes), sessions, the audit log |
+| `blockyard.db` | Accounts (password hashes), sessions, the audit log, the settings and the list of servers |
 | `blockyard.db-wal`, `blockyard.db-shm` | SQLite's write-ahead log. They belong to the database |
 
-To back up, stop Blockyard and copy the directory. Or, while it runs:
+The worlds are **not** in the data directory. Each one is a Docker volume
+(`docker volume ls --filter name=blockyard-`). Backups of worlds from the portal are
+planned; until then use `docker run --rm -v <volume>:/data -v "$PWD":/out alpine tar czf
+/out/world.tgz -C /data .` with the server stopped.
+
+To back up the database, stop Blockyard and copy the directory. Or, while it runs:
 
 ```sh
 sqlite3 /path/to/data/blockyard.db ".backup /path/to/backup.db"
