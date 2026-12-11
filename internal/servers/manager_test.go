@@ -482,14 +482,14 @@ func TestRestart_ImageChangedDuringPullStillReplaces(t *testing.T) {
 }
 
 func TestCleanLogLine(t *testing.T) {
-	for in, want := range map[string]string{
-		"\x1b[1;31m[mc-image-helper] ERROR\x1b[0;39m done": "[mc-image-helper] ERROR done",
-		"tab\there \x07bell":                               "tab here  bell",
-		"<Steve> §chello <b>":                              "<Steve> §chello <b>",
-		"caf\xc3\xa9 \xff end":                             "café   end",
+	for _, c := range [][2]string{
+		{"\x1b[1;31m[mc-image-helper] ERROR\x1b[0;39m done", "[mc-image-helper] ERROR done"},
+		{"tab\there \x07bell", "tab here  bell"},
+		{"<Steve> §chello <b>", "<Steve> §chello <b>"},
+		{"caf\xc3\xa9 \xff end", "café   end"},
 	} {
-		if got := CleanLogLine(in); got != want {
-			t.Errorf("CleanLogLine(%q) = %q, want %q", in, got, want)
+		if got := CleanLogLine(c[0]); got != c[1] {
+			t.Errorf("CleanLogLine(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
 	long := CleanLogLine(strings.Repeat("é", 3000))
