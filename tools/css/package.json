@@ -1,0 +1,17 @@
+{
+  "name": "blockyard-css",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Front-end build toolchain for Blockyard (make css). Compiles Tailwind v4 and copies the vendored Alpine.js, Inter font and Heroicons into web/.",
+  "scripts": {
+    "build": "tailwindcss -i ../../web/static/css/input.css -o ../../web/static/css/tw.css --minify",
+    "vendor": "node vendor.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "@tailwindcss/cli": "^4.3.3",
+    "alpinejs": "~3.17.0",
+    "heroicons": "^2.2.0",
+    "tailwindcss": "^4.3.3"
+  }
+}

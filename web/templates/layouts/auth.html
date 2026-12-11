@@ -1,0 +1,24 @@
+{{define "auth"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · {{.PlatformName}}</title>
+  <script src="{{asset "js/prepaint.js"}}"></script>
+  <link rel="stylesheet" href="{{asset "css/tw.css"}}">
+  <script defer src="{{asset "js/app.js"}}"></script>
+  <script defer src="{{asset "vendor/alpine.min.js"}}"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200">
+  <main class="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-6 px-4 py-10">
+    <div class="flex items-center justify-center gap-2.5">
+      <span class="flex size-10 items-center justify-center rounded-xl bg-emerald-600 text-white">{{template "icon-cube" "size-6"}}</span>
+      <span class="text-xl font-semibold text-slate-900 dark:text-white">{{.PlatformName}}</span>
+    </div>
+    {{template "flash" .}}
+    <div class="card p-6">
+      {{template "content" .}}
+    </div>
+  </main>
+</body>
+</html>{{end}}

@@ -1,0 +1,30 @@
+{{define "app"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <title>{{.Title}} · {{.PlatformName}}</title>
+  <script src="{{asset "js/prepaint.js"}}"></script>
+  <link rel="stylesheet" href="{{asset "css/tw.css"}}">
+  <script defer src="{{asset "js/app.js"}}"></script>
+  <script defer src="{{asset "vendor/alpine.min.js"}}"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold dark:focus:bg-slate-800">Skip to content</a>
+  <div x-data="{ mobileSidebarOpen: false }" @keydown.escape.window="mobileSidebarOpen = false">
+    <div class="mx-auto flex min-h-dvh w-full min-w-80 bg-slate-100 dark:bg-slate-950">
+      {{template "sidebar" .}}
+      <div class="flex min-w-0 grow flex-col transition-[padding] duration-300 lg:ps-72 lg:mini:ps-18">
+        {{template "topbar" .}}
+        <main id="main" tabindex="-1" class="flex flex-auto flex-col pt-16 focus:outline-none">
+          <div class="w-full space-y-6 p-4 lg:p-8">
+            {{template "flash" .}}
+            {{template "content" .}}
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+</body>
+</html>{{end}}

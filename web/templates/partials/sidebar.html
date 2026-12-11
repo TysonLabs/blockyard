@@ -1,0 +1,69 @@
+{{define "sidebar"}}
+{{$base := "group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium lg:mini:justify-center lg:mini:px-0"}}
+{{$idle := "text-slate-800 hover:bg-emerald-50 active:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"}}
+{{$on := "bg-emerald-50 text-slate-950 dark:bg-slate-800 dark:text-white"}}
+{{$ico := "inline-block size-5 flex-none text-slate-300 group-hover:text-emerald-600 dark:text-slate-600"}}
+{{$icoOn := "inline-block size-5 flex-none text-emerald-600"}}
+{{$section := "px-2.5 pt-4 pb-1 text-xs font-semibold tracking-wider text-slate-500 uppercase lg:mini:sr-only dark:text-slate-400"}}
+{{$isParent := eq .User.Role "parent"}}
+
+<!-- Mobile backdrop -->
+<div x-cloak x-show="mobileSidebarOpen" x-transition.opacity class="fixed inset-0 z-50 bg-slate-900/60 lg:hidden" @click="mobileSidebarOpen = false" aria-hidden="true"></div>
+
+<nav id="app-sidebar" aria-label="Main"
+  class="fixed top-0 bottom-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-e border-slate-200 bg-white transition-[translate,width] duration-300 lg:translate-x-0 lg:mini:w-18 dark:border-slate-800 dark:bg-slate-900"
+  :class="{ '-translate-x-full': !mobileSidebarOpen }">
+
+  <!-- Brand -->
+  <div class="flex h-16 flex-none items-center justify-between gap-2 border-b border-slate-100 px-5 lg:mini:justify-center lg:mini:px-0 dark:border-slate-800">
+    <a href="/" class="flex items-center gap-2.5">
+      <span class="flex size-8 flex-none items-center justify-center rounded-lg bg-emerald-600 text-white">{{template "icon-cube" "size-5"}}</span>
+      <span class="text-base font-semibold text-slate-900 lg:mini:sr-only dark:text-white">{{.PlatformName}}</span>
+    </a>
+    <button type="button" class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden dark:text-slate-400 dark:hover:bg-slate-800" @click="mobileSidebarOpen = false" aria-label="Close sidebar">
+      {{template "icon-x-mark" "size-5"}}
+    </button>
+  </div>
+
+  <!-- Nav -->
+  <div class="grow space-y-1 overflow-y-auto p-4 lg:mini:px-3">
+    <a href="/" class="{{$base}} {{if eq .ActiveNav "home"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "home"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "home"}}{{template "icon-server-stack" $icoOn}}{{else}}{{template "icon-server-stack" $ico}}{{end}}
+      <span class="lg:mini:sr-only">Home</span>
+    </a>
+
+    {{if $isParent}}
+    <div class="{{$section}}">Family</div>
+    <div class="my-2 hidden border-t border-slate-100 lg:mini:block dark:border-slate-800"></div>
+    <a href="/people" class="{{$base}} {{if eq .ActiveNav "people"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "people"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "people"}}{{template "icon-users" $icoOn}}{{else}}{{template "icon-users" $ico}}{{end}}
+      <span class="lg:mini:sr-only">People</span>
+    </a>
+    <a href="/audit" class="{{$base}} {{if eq .ActiveNav "audit"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "audit"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "audit"}}{{template "icon-clipboard-document-list" $icoOn}}{{else}}{{template "icon-clipboard-document-list" $ico}}{{end}}
+      <span class="lg:mini:sr-only">Audit log</span>
+    </a>
+    {{end}}
+  </div>
+
+  <!-- Footer account block -->
+  <div class="w-full flex-none border-t border-slate-100 p-4 lg:mini:px-3 dark:border-slate-800">
+    <div class="flex items-center gap-3 lg:mini:flex-col lg:mini:gap-2">
+      <div class="flex size-9 flex-none items-center justify-center rounded-full bg-fuchsia-100 text-sm font-semibold text-fuchsia-700 dark:bg-fuchsia-900/60 dark:text-fuchsia-300" aria-hidden="true">{{initial .User.DisplayName}}</div>
+      <div class="min-w-0 grow text-sm lg:mini:hidden">
+        <div class="truncate font-medium text-slate-900 dark:text-white">{{.User.DisplayName}}</div>
+        <div class="truncate text-xs text-slate-500 dark:text-slate-400">{{.User.Role.Label}}</div>
+      </div>
+      <form method="post" action="/logout" class="m-0">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="rounded-lg p-1 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200" title="Sign out" aria-label="Sign out">
+          {{template "icon-arrow-right-on-rectangle" "size-5"}}
+        </button>
+      </form>
+    </div>
+  </div>
+</nav>
+{{end}}

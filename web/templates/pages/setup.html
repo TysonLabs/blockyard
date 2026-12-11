@@ -1,0 +1,31 @@
+{{define "content"}}
+<h1 class="text-lg font-semibold text-slate-900 dark:text-white">Set up Blockyard</h1>
+<p class="mt-1 text-sm text-slate-500 dark:text-slate-400">Create the first parent account. This account sets the limits and reads the audit log.</p>
+<form method="post" action="/setup" class="mt-4 space-y-4">
+  {{template "form-error" .Error}}
+  <div>
+    <label for="setup_code" class="field-label">Setup code</label>
+    <input id="setup_code" name="setup_code" type="text" class="field font-mono" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
+    <p class="field-help">Blockyard printed this code in its log on the host when it started.</p>
+  </div>
+  <div>
+    <label for="display_name" class="field-label">Your name</label>
+    <input id="display_name" name="display_name" type="text" value="{{.Data.DisplayName}}" class="field" autocomplete="name" maxlength="60" required>
+  </div>
+  <div>
+    <label for="username" class="field-label">Username</label>
+    <input id="username" name="username" type="text" value="{{.Data.Username}}" class="field" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required>
+    <p class="field-help">3 to 32 characters: lowercase letters, digits, - and _.</p>
+  </div>
+  <div>
+    <label for="password" class="field-label">Password</label>
+    <input id="password" name="password" type="password" class="field" autocomplete="new-password" minlength="10" required>
+    <p class="field-help">At least 10 characters. Use one that nobody else in the house knows.</p>
+  </div>
+  <div>
+    <label for="password_confirm" class="field-label">Password again</label>
+    <input id="password_confirm" name="password_confirm" type="password" class="field" autocomplete="new-password" minlength="10" required>
+  </div>
+  <button type="submit" class="btn-primary w-full py-2.5">Create parent account</button>
+</form>
+{{end}}

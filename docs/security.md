@@ -1,0 +1,99 @@
+# Security
+
+## Who Blockyard defends against
+
+Blockyard is made for one house. The design assumes:
+
+- **The kid is curious and has time.** They hold a real account, sit on the same network as
+  the host, and may try to open parent pages, guess a parent's password, or hide what they
+  did. Most controls here exist for this case.
+- **Friends type text.** Later builds show chat from the kid's friends to a parent. Any text
+  that comes from a player or a person is shown as text and never run as code.
+- **The host is the parent's.** Whoever can run commands on the host, or read the data
+  directory, controls Blockyard. The kid must have no such account.
+- **The internet is out of scope.** Blockyard is not hardened for exposure to the public
+  internet. Do not forward its port. It has no TLS of its own; on a LAN it runs over plain
+  HTTP, so someone who can capture traffic on your network could read a session cookie.
+
+## Accounts and passwords
+
+- Two roles. A **parent** manages accounts and reads the audit log. A **server manager**
+  cannot open those pages. The role is checked on every request, from the database.
+- Passwords are 10 to 128 characters and are stored as Argon2id hashes (64 MiB, 3 passes).
+  At most two hashes run at once, so sign-in cannot be used to exhaust the host's memory.
+- Usernames are lowercase letters, digits, `-` and `_`, 3 to 32 characters. Sign-in
+  lowercases what you type.
+- The first account is created at `/setup` with a one-time code printed on the host. See
+  [operations.md](operations.md).
+
+## Sign-in
+
+- Every failed sign-in gives the same page: an unknown username, a wrong password and a
+  disabled account cannot be told apart, and each costs the server the same work.
+- Wrong passwords are limited in a 15-minute window:
+
+  | Limit | Count | Purpose |
+  |---|---|---|
+  | Per account and address | 5 | Stops quick guessing. A parent on another device is not locked out |
+  | Per account, all addresses | 30 | Guessing from many addresses still stops |
+  | Per address, all accounts | 60 | One device cannot try every account |
+
+  While a limit is reached, attempts are refused without checking the password. A correct
+  password does not reset the per-account or per-address counts.
+- The limits are kept in memory. A restart clears them.
+- Changing your own password asks for the current one, under the same limits. A browser
+  left signed in is not enough to take over an account.
+
+## Sessions
+
+- A session is a random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie. The database
+  stores only its SHA-256 hash.
+- A session ends 30 days after sign-in, or after 7 days without use.
+- Disabling an account, or setting its password, ends its sessions at once. When you change
+  your own password, your other sessions end and the one you are using stays.
+- A session whose row cannot be read (a database error) is refused with an error page. It
+  is never treated as "signed in" or silently as "signed out".
+
+## Forms
+
+- Every signed-in form carries a per-session CSRF token, checked in one place for every
+  route (`guard` in `internal/web/server.go`).
+- The forms with no session yet (sign-in, setup) rely on the browser's `Sec-Fetch-Site` and
+  `Origin` headers: a cross-site post is refused.
+- A posted form is capped at 64 KiB.
+
+## Pages
+
+- Content Security Policy: scripts, styles, fonts and images load only from Blockyard
+  itself. Inline scripts and styles are blocked. Nothing loads from a CDN.
+- The policy allows `'unsafe-eval'` because Alpine.js needs it. For that reason no template
+  puts page data inside an Alpine expression: data goes into `data-*` attributes, which the
+  template engine escapes, and the expression reads `$el.dataset`. See [ui.md](ui.md).
+- Pages cannot be framed, and are sent with `Cache-Control: no-store`.
+
+## Audit log
+
+- Append-only. The database refuses an update or a delete of a row (triggers), so not even a
+  bug in Blockyard edits history.
+- A row is written in the same transaction as the change it records. A change that fails
+  leaves no row; a change that succeeds always has one.
+- Recorded today: setup, sign-in, sign-out, failed sign-in, the moment a sign-in limit is
+  reached, account create, disable, enable and password change (including from the host
+  command line).
+- A failed sign-in records the account name only when that account exists, plus the
+  address. Text typed into the username box for an unknown account is never stored, because
+  people sometimes type a password there.
+- Only a parent can open the audit log.
+
+## What is not protected
+
+- **No TLS.** See above. Put a TLS proxy in front and pass `-cookie-secure` if you need it.
+- **Parents are equal.** Any parent can set another parent's password.
+- **A parent's password is the whole defence** for parent pages. Use one the kid does not
+  know and cannot see typed.
+- **No two-factor sign-in.**
+
+## Reporting a problem
+
+Open an issue on GitHub. For a vulnerability, say only that you found one and ask for a
+private way to send the details.

@@ -1,0 +1,69 @@
+{{define "topbar"}}
+<header class="fixed top-0 right-0 left-0 z-40 flex h-16 items-center border-b border-slate-200 bg-white/90 backdrop-blur-sm transition-[left] duration-300 lg:left-72 lg:mini:left-18 dark:border-slate-800 dark:bg-slate-900/90">
+  <div class="flex w-full items-center justify-between gap-2 px-4 lg:px-8">
+
+    <!-- Mobile: hamburger + brand -->
+    <div class="flex items-center gap-2 lg:hidden">
+      <button type="button" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold text-slate-800 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+        @click="mobileSidebarOpen = true" aria-label="Open sidebar" aria-controls="app-sidebar">
+        {{template "icon-bars-3" "size-5"}}
+      </button>
+      <span class="font-semibold">{{.PlatformName}}</span>
+    </div>
+
+    <!-- Desktop: rail toggle, then breadcrumb -->
+    <div class="hidden min-w-0 items-center gap-2 lg:flex">
+      <button type="button" class="inline-flex flex-none items-center justify-center rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+        @click="$store.nav.toggle()" aria-controls="app-sidebar" :aria-expanded="(!$store.nav.mini).toString()"
+        :aria-label="$store.nav.mini ? 'Expand sidebar' : 'Collapse sidebar'"
+        :title="$store.nav.mini ? 'Expand sidebar' : 'Collapse sidebar'"
+        aria-label="Collapse sidebar" title="Collapse sidebar">
+        <span x-show="!$store.nav.mini">{{template "icon-chevron-double-left" "size-5"}}</span>
+        <span x-show="$store.nav.mini" x-cloak>{{template "icon-chevron-double-right" "size-5"}}</span>
+      </button>
+      <div class="flex min-w-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+        <span class="truncate">{{.PlatformName}}</span>
+        {{template "icon-chevron-right" "size-4 flex-none text-slate-300 dark:text-slate-600"}}
+        <span class="truncate font-medium text-slate-800 dark:text-slate-200">{{.Title}}</span>
+      </div>
+    </div>
+
+    <!-- Right: theme toggle, then the account menu -->
+    <div class="flex items-center gap-2">
+      <button type="button" class="inline-flex items-center rounded-lg p-2 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+        @click="$store.theme.toggle()" title="Toggle dark mode" aria-label="Toggle dark mode">
+        <span x-show="!$store.theme.dark">{{template "icon-moon" "size-5"}}</span>
+        <span x-show="$store.theme.dark" x-cloak>{{template "icon-sun" "size-5"}}</span>
+      </button>
+
+      <div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false">
+        <button type="button" @click="open = !open" :aria-expanded="open" aria-haspopup="true"
+          class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600">
+          <span class="flex size-6 flex-none items-center justify-center rounded-full text-[10px] font-bold" aria-hidden="true"
+            data-name="{{.User.DisplayName}}" x-data="{ av: window.Blockyard.identityAvatar($el.dataset.name) }" :class="av.classes" x-text="av.initials"></span>
+          <span class="hidden max-w-40 truncate md:inline">{{.User.DisplayName}}</span>
+          {{template "icon-chevron-down" "size-4 text-slate-400"}}
+        </button>
+        <div x-cloak x-show="open" @click.outside="open = false"
+          x-transition:enter="transition ease-out duration-100" x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
+          x-transition:leave="transition ease-in duration-75" x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
+          class="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-xl border border-slate-200 bg-white py-1.5 text-center shadow-xl dark:border-slate-700 dark:bg-slate-800" role="menu">
+          <div class="truncate px-4 pt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">{{.User.DisplayName}}</div>
+          <div class="px-4 pt-1 pb-2"><span class="{{pill (printf "%s" .User.Role)}}">{{.User.Role.Label}}</span></div>
+          <div class="my-1.5 border-t border-slate-100 dark:border-slate-700"></div>
+          <a href="/account" role="menuitem" class="flex w-full items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-700/50">
+            {{template "icon-user-circle" "size-4"}} Your account
+          </a>
+          <div class="my-1.5 border-t border-slate-100 dark:border-slate-700"></div>
+          <form method="post" action="/logout" class="m-0">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button type="submit" role="menuitem" class="flex w-full items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-900/30">
+              {{template "icon-arrow-right-on-rectangle" "size-4"}} Log Out
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+{{end}}

@@ -1,0 +1,33 @@
+{{define "content"}}
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Hello, {{.User.DisplayName}}</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">You are signed in as a {{if eq .User.Role "parent"}}parent{{else}}server manager{{end}}.</p>
+</div>
+
+<div class="card">
+  <div class="flex flex-col items-center gap-2 px-4 py-12 text-center">
+    {{template "icon-server-stack" "size-10 text-slate-200 dark:text-slate-700"}}
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">No Minecraft servers yet.</p>
+    <p class="max-w-md text-xs text-slate-500 dark:text-slate-400">This build of Blockyard has accounts and the audit log. Server management is not in this build.</p>
+  </div>
+</div>
+
+{{if eq .User.Role "parent"}}
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  <a href="/people" class="card group flex items-start gap-3 p-5 hover:border-emerald-300 dark:hover:border-emerald-800">
+    {{template "icon-users" "size-5 flex-none text-emerald-600 dark:text-emerald-400"}}
+    <span>
+      <span class="block text-sm font-semibold text-slate-900 dark:text-white">People</span>
+      <span class="block text-sm text-slate-500 dark:text-slate-400">Add an account for your child, set a new password, or disable an account.</span>
+    </span>
+  </a>
+  <a href="/audit" class="card group flex items-start gap-3 p-5 hover:border-emerald-300 dark:hover:border-emerald-800">
+    {{template "icon-clipboard-document-list" "size-5 flex-none text-emerald-600 dark:text-emerald-400"}}
+    <span>
+      <span class="block text-sm font-semibold text-slate-900 dark:text-white">Audit log</span>
+      <span class="block text-sm text-slate-500 dark:text-slate-400">See every sign-in, failed sign-in and account change.</span>
+    </span>
+  </a>
+</div>
+{{end}}
+{{end}}

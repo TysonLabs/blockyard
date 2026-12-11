@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1 class="text-lg font-semibold text-slate-900 dark:text-white">Sign in</h1>
+<form method="post" action="/login" class="mt-4 space-y-4">
+  {{template "form-error" .Error}}
+  <div>
+    <label for="username" class="field-label">Username</label>
+    <input id="username" name="username" type="text" value="{{.Data.Username}}" class="field" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+  </div>
+  <div>
+    <label for="password" class="field-label">Password</label>
+    <input id="password" name="password" type="password" class="field" autocomplete="current-password" required>
+  </div>
+  <button type="submit" class="btn-primary w-full py-2.5">Sign in</button>
+</form>
+<p class="mt-4 text-xs text-slate-500 dark:text-slate-400">Forgot your password? Ask a parent to set a new one.</p>
+{{end}}
