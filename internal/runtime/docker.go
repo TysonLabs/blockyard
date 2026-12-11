@@ -256,8 +256,8 @@ func (d *Docker) remove(ctx context.Context, name string) error {
 	return nil
 }
 
-// Stop stops the container and removes it.
-func (d *Docker) Stop(ctx context.Context, name string, timeout time.Duration) error {
+// Halt stops the container and keeps it.
+func (d *Docker) Halt(ctx context.Context, name string, timeout time.Duration) error {
 	q := url.Values{"t": {strconv.Itoa(int(timeout.Seconds()))}}
 	resp, err := d.do(ctx, http.MethodPost, "/containers/"+name+"/stop", q, nil,
 		http.StatusNoContent, http.StatusNotModified, http.StatusNotFound)
@@ -265,7 +265,100 @@ func (d *Docker) Stop(ctx context.Context, name string, timeout time.Duration) e
 		return err
 	}
 	drain(resp)
+	return nil
+}
+
+// Stop stops the container and removes it.
+func (d *Docker) Stop(ctx context.Context, name string, timeout time.Duration) error {
+	if err := d.Halt(ctx, name, timeout); err != nil {
+		return err
+	}
 	return d.remove(ctx, name)
+}
+
+// maxLogLineBytes caps one streamed log line. Longer lines are cut.
+const maxLogLineBytes = 64 << 10
+
+// LogsSince streams the container's log lines with the Engine's timestamps.
+func (d *Docker) LogsSince(ctx context.Context, name string, since time.Time, follow bool, fn func(LogLine) error) error {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}}
+	if follow {
+		q.Set("follow", "1")
+	}
+	if !since.IsZero() {
+		// The Engine takes whole seconds here; the exact cut is made below.
+		q.Set("since", strconv.FormatInt(since.Unix(), 10))
+	}
+	resp, err := d.do(ctx, http.MethodGet, "/containers/"+name+"/logs", q, nil, http.StatusOK)
+	if err != nil {
+		if statusOf(err) == http.StatusNotFound {
+			return nil
+		}
+		return err
+	}
+	defer resp.Body.Close()
+	// Each of the two streams (stdout, stderr) is cut into lines by itself.
+	var pending [3][]byte
+	emit := func(raw []byte) error {
+		line := strings.TrimRight(string(raw), "\r")
+		stamp, text, ok := strings.Cut(line, " ")
+		if !ok {
+			stamp, text = line, ""
+		}
+		at, err := time.Parse(time.RFC3339Nano, stamp)
+		if err != nil {
+			return nil // not a stamped line: the rest of a line that was cut
+		}
+		if at.Before(since) {
+			return nil
+		}
+		return fn(LogLine{At: at, Text: text})
+	}
+	hdr := make([]byte, 8)
+	for {
+		if _, err := io.ReadFull(resp.Body, hdr); err != nil {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				return nil
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("%w: %v", ErrUnavailable, err)
+		}
+		if hdr[0] > 2 || hdr[1] != 0 || hdr[2] != 0 || hdr[3] != 0 {
+			return errors.New("docker: log stream is not in the framed format")
+		}
+		n := int64(binary.BigEndian.Uint32(hdr[4:]))
+		buf := &pending[hdr[0]]
+		for n > 0 {
+			chunk := make([]byte, min(n, 32<<10))
+			if _, err := io.ReadFull(resp.Body, chunk); err != nil {
+				if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+					return nil
+				}
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return fmt.Errorf("%w: %v", ErrUnavailable, err)
+			}
+			n -= int64(len(chunk))
+			for {
+				i := bytes.IndexByte(chunk, '\n')
+				if i < 0 {
+					break
+				}
+				*buf = append(*buf, chunk[:i]...)
+				if err := emit(*buf); err != nil {
+					return err
+				}
+				*buf = (*buf)[:0]
+				chunk = chunk[i+1:]
+			}
+			if room := maxLogLineBytes - len(*buf); room > 0 {
+				*buf = append(*buf, chunk[:min(len(chunk), room)]...)
+			}
+		}
+	}
 }
 
 // State reports on a container.

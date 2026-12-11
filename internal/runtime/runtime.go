@@ -54,6 +54,12 @@ type State struct {
 	Restarting bool
 }
 
+// LogLine is one line of a container's output.
+type LogLine struct {
+	At   time.Time
+	Text string
+}
+
 // ErrUnavailable means the container runtime did not answer. The state of
 // every container is then unknown, not "stopped".
 var ErrUnavailable = errors.New("the container runtime is not answering")
@@ -77,6 +83,15 @@ type Runtime interface {
 	State(ctx context.Context, name string) (State, error)
 	// Logs returns up to tail of the newest log lines, oldest first.
 	Logs(ctx context.Context, name string, tail int) ([]string, error)
+	// Halt stops a container and keeps it, so that its log can still be
+	// read. A missing container is not an error.
+	Halt(ctx context.Context, name string, timeout time.Duration) error
+	// LogsSince calls fn for each log line the container wrote at or after
+	// since, oldest first, with the time the runtime recorded for it.
+	// Without follow it returns at the end of what exists. With follow it
+	// keeps reading until ctx ends, the container goes away, or fn returns
+	// an error. A missing container yields no lines and no error.
+	LogsSince(ctx context.Context, name string, since time.Time, follow bool, fn func(LogLine) error) error
 	// RemoveVolume deletes a named volume and everything in it.
 	RemoveVolume(ctx context.Context, name string) error
 }

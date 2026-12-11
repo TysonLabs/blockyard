@@ -105,8 +105,39 @@ Blockyard is made for one house. The design assumes:
   text; terminal escape codes and control characters are removed first.
 - When Docker does not answer, a server's state is shown as Unknown, never as Stopped.
 - Not covered yet: an operator can change the allow list from inside the game with
-  `/whitelist`. The next start puts the lists back to what the page says. A console and the
-  chat archive are planned ([roadmap.md](roadmap.md)).
+  `/whitelist`. The next start puts the lists back to what the page says. On a Paper server
+  the command is in the chat archive.
+
+## Chat archive
+
+- **Only a parent can read it.** The page, the filters and the watch words are parent
+  routes. The server page tells the server manager that chat is recorded.
+- **Nobody can change it.** The database refuses every UPDATE and DELETE on the archive.
+  It is not inside any server's files, and it stays when a server or its world is deleted.
+- **What is recorded** depends on what the server writes to its log:
+
+  | Server type | Public chat, `/me`, joins, leaves, refused joins | Private messages (`/msg`, `/tell`, `/w`, `/teammsg`) and other commands |
+  |---|---|---|
+  | Paper | Yes | Yes |
+  | Fabric, Vanilla | Yes | **No** |
+
+  The Chat page names every server that does not record private messages. A parent
+  decides in Settings whether such servers may exist; the default is no.
+- **A player cannot forge another player's line.** Chat is one line, the server writes the
+  real name first, and the reader only accepts the patterns at the start of a line.
+- **Chat text is untrusted.** Pages show it as text.
+- **Network addresses of players are not stored**, although the log contains them.
+- **Not recorded:** signs, books, renamed items; chat in a plugin's own channels or in a
+  format a plugin changes; voice; anything in other apps (Discord and similar).
+- **A server operator can write to the log** (for example with `/say`), but only as the
+  console or as themselves.
+- **Gaps.** Lines are read from the container's log, which exists as long as the
+  container. Blockyard reads the rest of the log before it removes a container. A line can
+  be lost only if the container is removed outside Blockyard (`docker rm`) or its log
+  passes 60 MB while Blockyard is not running.
+- Watch words are a help for reading, not a filter: they match plain text only, and a
+  child who wants to avoid one can.
+- Tell the other children's parents. See [roadmap.md](roadmap.md).
 
 ## Audit log
 
@@ -117,7 +148,8 @@ Blockyard is made for one house. The design assumes:
 - Recorded today: setup, sign-in, sign-out, failed sign-in, the moment a sign-in limit is
   reached, account create, disable, enable and password change (including from the host
   command line); server create, change, start, stop, restart, delete, restore and world
-  removal; every settings change with the old and the new value.
+  removal; every settings change with the old and the new value; watch words added and
+  removed.
 - A failed sign-in records the account name only when that account exists, plus the
   address. Text typed into the username box for an unknown account is never stored, because
   people sometimes type a password there.

@@ -75,6 +75,7 @@
   {{if $s.AllowList}}
   <p class="mt-4 border-t border-slate-100 pt-4 font-mono text-sm break-words text-slate-600 dark:border-slate-800 dark:text-slate-400">{{range $i, $n := $s.AllowList}}{{if $i}}, {{end}}{{$n}}{{end}}</p>
   {{end}}
+  <p class="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">Chat on this server is recorded. A parent can read it.{{if not $s.Kind.FullChat}} Private messages are not recorded on a {{$s.Kind.Label}} server.{{end}}</p>
 </div>
 
 <div class="card overflow-hidden">

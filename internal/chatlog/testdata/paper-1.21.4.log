@@ -1,0 +1,30 @@
+[21:04:19 INFO]: Done (8.836s)! For help, type "help"
+[21:04:40 INFO]: UUID of player BotSteve is 41c4f022-7b93-3534-9a41-844c2089e8bd
+[21:04:40 INFO]: Disconnecting BotSteve (/172.17.0.1:57812): You are not whitelisted on this server!
+[21:04:40 INFO]: BotSteve (/172.17.0.1:57812) lost connection: You are not whitelisted on this server!
+[21:04:46 INFO]: [Rcon: Added BotSteve to the whitelist]
+[21:04:46 INFO]: [Rcon: Added BotAlex to the whitelist]
+[21:04:46 INFO]: [Not Secure] [Rcon] hello from the console
+[21:04:46 INFO]: UUID of player BotSteve is 41c4f022-7b93-3534-9a41-844c2089e8bd
+[21:04:46 INFO]: BotSteve joined the game
+[21:04:46 INFO]: BotSteve[/172.17.0.1:59758] logged in with entity id 47 at ([world]-55.5, 71.0, -125.5)
+[21:06:57 INFO]: BotSteve lost connection: Disconnected
+[21:06:57 INFO]: BotSteve left the game
+[21:07:02 INFO]: UUID of player BotSteve is 41c4f022-7b93-3534-9a41-844c2089e8bd
+[21:07:02 INFO]: BotSteve joined the game
+[21:07:02 INFO]: BotSteve[/172.17.0.1:55140] logged in with entity id 542 at ([world]-55.5, 71.0, -125.5)
+[21:07:07 INFO]: UUID of player BotAlex is a2cfb83f-bc69-387e-8d07-c8a5c0f3cd70
+[21:07:07 INFO]: BotAlex joined the game
+[21:07:07 INFO]: BotAlex[/172.17.0.1:55854] logged in with entity id 570 at ([world]-56.5, 69.0, -117.5)
+[21:07:08 INFO]: [Not Secure] <BotSteve> hello everyone, this is public chat
+[21:07:09 INFO]: [Not Secure] <BotAlex> hi <b>bold</b> & [12:00:00 INFO]: <Fake> spoofed line
+[21:07:10 INFO]: BotSteve issued server command: /msg BotAlex this is a private message
+[21:07:11 INFO]: BotAlex issued server command: /tell BotSteve a private reply
+[21:07:11 INFO]: BotSteve issued server command: /w BotAlex whisper alias
+[21:07:12 INFO]: BotSteve issued server command: /me waves
+[21:07:12 INFO]: [Not Secure] * BotSteve waves
+[21:07:13 INFO]: BotAlex issued server command: /teammsg team text
+[21:07:13 INFO]: BotSteve lost connection: Illegal characters in chat
+[21:07:13 INFO]: BotSteve left the game
+[21:07:14 INFO]: BotAlex lost connection: Disconnected
+[21:07:14 INFO]: BotAlex left the game

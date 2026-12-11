@@ -608,7 +608,7 @@ func TestPurgeAndRestoreAreSerialized(t *testing.T) {
 		seen := false
 		f.rt.Set(func(r *runtime.Fake) {
 			for _, call := range r.Calls[before:] {
-				seen = seen || call == "stop "+f.mgr.ContainerName(sv.ID)
+				seen = seen || call == "halt "+f.mgr.ContainerName(sv.ID)
 			}
 		})
 		if seen {
@@ -682,5 +682,72 @@ func TestReconcile(t *testing.T) {
 	}
 	if f.rt.RunningCount() != 1 {
 		t.Errorf("%d containers run, want 1", f.rt.RunningCount())
+	}
+}
+
+// The step between stop and removal runs on every path that removes a
+// container: stop, restart and purge. When it fails the container stays.
+func TestBeforeRemove_RunsOnEveryRemovalAndBlocksItOnFailure(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	var mu sync.Mutex
+	var fail error
+	calls := 0
+	f.mgr.SetBeforeRemove(func(_ context.Context, id int64) error {
+		mu.Lock()
+		defer mu.Unlock()
+		// The container must still be there, stopped, with its log.
+		if _, running, ok := f.rt.Container(f.mgr.ContainerName(id)); ok {
+			if running {
+				t.Error("the step ran while the container was still running")
+			}
+			calls++
+		}
+		return fail
+	})
+	count := func() int { mu.Lock(); defer mu.Unlock(); return calls }
+	sv := f.create("Survival", nil)
+	name := f.mgr.ContainerName(sv.ID)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if count() != 1 {
+		t.Fatalf("after a restart the step ran %d times, want 1", count())
+	}
+
+	// A failing step keeps the stopped container and says so.
+	mu.Lock()
+	fail = errors.New("database is busy")
+	mu.Unlock()
+	if err := f.mgr.Stop(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, running, ok := f.rt.Container(name); !ok || running {
+		t.Fatalf("after a failed step: container exists %v, running %v; want kept and stopped", ok, running)
+	}
+	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoArchive {
+		t.Fatalf("status after a failed step = %+v", got)
+	}
+
+	// The next stop request finishes the job.
+	mu.Lock()
+	fail = nil
+	mu.Unlock()
+	if err := f.mgr.Stop(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, _, ok := f.rt.Container(name); ok {
+		t.Fatal("the container is still there after the step worked")
+	}
+	if count() != 3 {
+		t.Fatalf("the step ran %d times, want 3", count())
 	}
 }

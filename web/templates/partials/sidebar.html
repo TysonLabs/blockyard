@@ -41,6 +41,11 @@
       {{if eq .ActiveNav "people"}}{{template "icon-users" $icoOn}}{{else}}{{template "icon-users" $ico}}{{end}}
       <span class="lg:mini:sr-only">People</span>
     </a>
+    <a href="/chat" class="{{$base}} {{if eq .ActiveNav "chat"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "chat"}}aria-current="page"{{end}}
+      :title="$store.nav.mini ? $el.textContent.trim() : null">
+      {{if eq .ActiveNav "chat"}}{{template "icon-chat-bubble-left-right" $icoOn}}{{else}}{{template "icon-chat-bubble-left-right" $ico}}{{end}}
+      <span class="lg:mini:sr-only">Chat</span>
+    </a>
     <a href="/audit" class="{{$base}} {{if eq .ActiveNav "audit"}}{{$on}}{{else}}{{$idle}}{{end}}" {{if eq .ActiveNav "audit"}}aria-current="page"{{end}}
       :title="$store.nav.mini ? $el.textContent.trim() : null">
       {{if eq .ActiveNav "audit"}}{{template "icon-clipboard-document-list" $icoOn}}{{else}}{{template "icon-clipboard-document-list" $ico}}{{end}}

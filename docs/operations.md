@@ -144,6 +144,25 @@ RUN update-ca-certificates && keytool -importcert -noprompt -trustcacerts -cacer
     -storepass changeit -alias network-ca -file /usr/local/share/ca-certificates/network-ca.crt
 ```
 
+## Chat archive (parent)
+
+Open **Chat**. It lists what players wrote and did, newest first, for every server,
+including deleted ones.
+
+- Filter by server, player, kind of entry and text. **Only entries with a watch word**
+  shows the marked ones.
+- **Watch words** are words you want pointed out (for example `address`, `phone`,
+  `snapchat`). A word also matches inside longer words. Capital letters do not matter for
+  a to z.
+- A yellow note names a running server whose log is not being read at that moment. That
+  happens for a few seconds after a start, and when Docker does not answer. Nothing is
+  lost: the reading continues from where it stopped.
+- A second note names the servers that do not record private messages (Fabric and
+  Vanilla).
+- Entries are kept for ever.
+
+What is and is not recorded is in [security.md](security.md).
+
 ## Accounts
 
 - Add accounts on **People** (parent only). Give the username and password to the person.
@@ -177,7 +196,7 @@ Everything is in the data directory:
 
 | File | Contents |
 |---|---|
-| `blockyard.db` | Accounts (password hashes), sessions, the audit log, the settings and the list of servers |
+| `blockyard.db` | Accounts (password hashes), sessions, the audit log, the settings, the list of servers and the chat archive |
 | `blockyard.db-wal`, `blockyard.db-shm` | SQLite's write-ahead log. They belong to the database |
 
 The worlds are **not** in the data directory. Each one is a Docker volume

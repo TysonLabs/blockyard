@@ -33,6 +33,7 @@ type fakeContainer struct {
 	health   string
 	exit     int
 	logs     []string
+	stamps   []time.Time
 	started  time.Time
 	restarts int
 }
@@ -124,7 +125,7 @@ func (f *Fake) Run(ctx context.Context, spec Spec) error {
 		f.volumes[spec.Volume] = true
 	}
 	f.containers[spec.Name] = &fakeContainer{spec: spec, running: true, health: "starting", started: time.Now(),
-		logs: []string{"[init] Starting the Minecraft server..."}}
+		logs: []string{"[init] Starting the Minecraft server..."}, stamps: []time.Time{time.Now()}}
 	return nil
 }
 
@@ -242,6 +243,78 @@ func (f *Fake) AddLog(name, line string) {
 	defer f.mu.Unlock()
 	if c := f.containers[name]; c != nil {
 		c.logs = append(c.logs, line)
+		c.stamps = append(c.stamps, time.Now())
+	}
+}
+
+// AddLogAt appends a line with a given time.
+func (f *Fake) AddLogAt(name string, at time.Time, line string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c := f.containers[name]; c != nil {
+		c.logs = append(c.logs, line)
+		c.stamps = append(c.stamps, at)
+	}
+}
+
+// Halt stops a container and keeps it.
+func (f *Fake) Halt(ctx context.Context, name string, timeout time.Duration) error {
+	hold, err := f.enter("halt " + name)
+	if err != nil {
+		return err
+	}
+	if err := wait(ctx, hold); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c := f.containers[name]; c != nil {
+		c.running = false
+		c.logs = append(c.logs, "[init] Stopped")
+		c.stamps = append(c.stamps, time.Now())
+	}
+	return nil
+}
+
+// LogsSince replays the stored lines, and with follow waits for new ones.
+func (f *Fake) LogsSince(ctx context.Context, name string, since time.Time, follow bool, fn func(LogLine) error) error {
+	if _, err := f.enter("logssince " + name); err != nil {
+		return err
+	}
+	next := 0
+	var seen *fakeContainer
+	for {
+		f.mu.Lock()
+		if f.Down {
+			f.mu.Unlock()
+			return ErrUnavailable
+		}
+		c := f.containers[name]
+		if c != seen {
+			seen, next = c, 0 // a replaced container starts a new log
+		}
+		var batch []LogLine
+		if c != nil {
+			for ; next < len(c.logs); next++ {
+				if !c.stamps[next].Before(since) {
+					batch = append(batch, LogLine{At: c.stamps[next], Text: c.logs[next]})
+				}
+			}
+		}
+		f.mu.Unlock()
+		for _, l := range batch {
+			if err := fn(l); err != nil {
+				return err
+			}
+		}
+		if c == nil || !follow {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 }
 

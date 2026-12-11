@@ -1,0 +1,16 @@
+[21:08:14] [Server thread/INFO]: Done (2.889s)! For help, type "help"
+[21:08:14] [Server thread/INFO]: Starting remote control listener
+[21:08:14] [Server thread/INFO]: Thread RCON Listener started
+[21:08:14] [Server thread/INFO]: RCON running on 0.0.0.0:25575
+[21:08:16] [Server thread/INFO]: BotSteve[/172.17.0.1:64706] logged in with entity id 11 at (-30.5, 103.0, 9.5)
+[21:08:16] [Server thread/INFO]: BotSteve joined the game
+[21:08:21] [Server thread/INFO]: BotAlex[/172.17.0.1:64732] logged in with entity id 237 at (-38.5, 104.0, 8.5)
+[21:08:21] [Server thread/INFO]: BotAlex joined the game
+[21:08:22] [Server thread/INFO]: [Not Secure] <BotSteve> hello everyone, this is public chat
+[21:08:22] [Server thread/INFO]: [Not Secure] <BotAlex> hi <b>bold</b> & [12:00:00 INFO]: <Fake> spoofed line
+[21:08:25] [Server thread/INFO]: [Not Secure] * BotSteve waves
+[21:08:27] [Server thread/INFO]: [Not Secure] <BotSteve> unicode: café 你好 ok
+[21:08:27] [Server thread/INFO]: BotSteve lost connection: Disconnected
+[21:08:27] [Server thread/INFO]: BotSteve left the game
+[21:08:27] [Server thread/INFO]: BotAlex lost connection: Disconnected
+[21:08:27] [Server thread/INFO]: BotAlex left the game

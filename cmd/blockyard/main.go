@@ -22,6 +22,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/TysonLabs/blockyard/internal/archive"
 	"github.com/TysonLabs/blockyard/internal/auth"
 	"github.com/TysonLabs/blockyard/internal/runtime"
 	"github.com/TysonLabs/blockyard/internal/servers"
@@ -135,13 +136,22 @@ func serve(args []string) error {
 		// the pages say that Docker is not answering.
 		log.Warn("docker is not answering; servers cannot start until it does", "socket", *dockerSock)
 	}
+	// The chat archive reads each running server's log. The manager lets
+	// it read the rest of a log before the container that holds it goes.
+	arc := archive.New(st, rt, mgr.ContainerName, log)
+	mgr.SetBeforeRemove(arc.Drain)
+	arcCtx, arcStop := context.WithCancel(ctx)
+	arcDone := make(chan struct{})
+	go func() { arc.Run(arcCtx); close(arcDone) }()
+	defer func() { arcStop(); <-arcDone }()
+
 	// Make containers match the database: start what should run, stop what
 	// should not.
 	if err := mgr.Reconcile(ctx); err != nil {
 		return fmt.Errorf("read servers: %w", err)
 	}
 
-	srv, err := web.New(ctx, web.Config{CookieSecure: *cookieSecure, Version: version}, st, mgr, log)
+	srv, err := web.New(ctx, web.Config{CookieSecure: *cookieSecure, Version: version}, st, mgr, arc, log)
 	if err != nil {
 		return err
 	}

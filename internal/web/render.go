@@ -54,6 +54,8 @@ var flashes = map[string]flash{
 	"server_restored":   {"success", "Server restored. It is stopped and may have a new port."},
 	"server_purged":     {"success", "The world was deleted for good."},
 	"settings_saved":    {"success", "Settings saved."},
+	"word_added":        {"success", "Watch word added."},
+	"word_removed":      {"success", "Watch word removed."},
 }
 
 func (s *Server) setFlash(w http.ResponseWriter, code string) {

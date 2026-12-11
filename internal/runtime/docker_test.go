@@ -286,3 +286,63 @@ func TestDemux_RefusesUnframedText(t *testing.T) {
 		t.Fatalf("cut stream = %q, %v", out, err)
 	}
 }
+
+func TestDocker_LogsSinceCutsLinesAndKeepsTheirTimes(t *testing.T) {
+	e, d := startEngine(t)
+	ctx := context.Background()
+	var query string
+	e.handler = func(w http.ResponseWriter, r *http.Request) bool {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/containers/gone/logs"):
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"message":"No such container: gone"}`))
+		case strings.HasSuffix(r.URL.Path, "/containers/up/logs"):
+			query = r.URL.RawQuery
+			// One line before the cut, one line split over two frames, a
+			// line on the other stream in between, and two lines in one frame.
+			w.Write(frame(1, "2026-12-11T10:00:00.100000000Z too old\n"))
+			w.Write(frame(1, "2026-12-11T10:00:01.000000001Z [10:00:01 INFO]: <Steve> hel"))
+			w.Write(frame(2, "2026-12-11T10:00:01.500000000Z on stderr\n"))
+			w.Write(frame(1, "lo\r\n"))
+			w.Write(frame(1, "2026-12-11T10:00:02Z two\n2026-12-11T10:00:03Z three\nno stamp here\n"))
+			w.Write(frame(1, "2026-12-11T10:00:04Z cut off without a line end"))
+		default:
+			return false
+		}
+		return true
+	}
+	since := time.Date(2026, 12, 11, 10, 0, 1, 1, time.UTC)
+	var got []string
+	err := d.LogsSince(ctx, "up", since, false, func(l LogLine) error {
+		got = append(got, l.At.UTC().Format("05.000000000")+" "+l.Text)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"01.500000000 on stderr", "01.000000001 [10:00:01 INFO]: <Steve> hello", "02.000000000 two", "03.000000000 three"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("lines:\n got %q\nwant %q", got, want)
+	}
+	if !strings.Contains(query, "timestamps=1") || !strings.Contains(query, "since=1796983201") || strings.Contains(query, "follow") {
+		t.Errorf("query = %q", query)
+	}
+	// A missing container has no lines and is not an error.
+	if err := d.LogsSince(ctx, "gone", time.Time{}, true, func(LogLine) error { t.Error("line from a missing container"); return nil }); err != nil {
+		t.Fatalf("missing container: %v", err)
+	}
+	// The callback's error stops the stream and comes back.
+	stop := errors.New("stop")
+	if err := d.LogsSince(ctx, "up", time.Time{}, false, func(LogLine) error { return stop }); !errors.Is(err, stop) {
+		t.Fatalf("callback error = %v", err)
+	}
+	// Halt stops and does not remove.
+	if err := d.Halt(ctx, "up", 90*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range e.seen() {
+		if strings.HasPrefix(r, "DELETE") {
+			t.Errorf("Halt removed the container: %s", r)
+		}
+	}
+}

@@ -2,13 +2,16 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/TysonLabs/blockyard/internal/chatlog"
 	"github.com/TysonLabs/blockyard/internal/runtime"
+	"github.com/TysonLabs/blockyard/internal/store"
 )
 
 // settle waits until no server worker is active.
@@ -302,5 +305,98 @@ func TestServers_PathIDsAreStrict(t *testing.T) {
 	e.store.Close()
 	if r := kid.get("/"); r.status == http.StatusOK && strings.Contains(r.body, "No Minecraft servers yet") {
 		t.Fatal("a failed read was shown as an empty list")
+	}
+}
+
+// The chat archive is for a parent only, shows what the archive holds as
+// plain text, and keeps a wrong filter from widening the list.
+func TestChat_PageFiltersAndWatchWords(t *testing.T) {
+	e := newEnvWithFamily(t)
+	kid, parent := e.signedIn("kiddo", kidPW), e.signedIn("dana", parentPW)
+	ctx := context.Background()
+	if r := parent.postForm("/settings", settingsForm(nil)); r.status != http.StatusSeeOther {
+		t.Fatalf("settings: %d", r.status)
+	}
+	if r := kid.postForm("/servers", serverFields("Chatty", nil)); r.status != http.StatusSeeOther {
+		t.Fatalf("create: %d", r.status)
+	}
+	list, err := e.store.ListServers(ctx, false)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("servers: %v, %v", list, err)
+	}
+	sv := list[0].ID
+	base := time.Now().Add(-time.Hour).UnixNano()
+	rows := []store.ChatRow{
+		{AtNs: base + 1, Event: chatlog.Event{Kind: chatlog.Chat, Player: "Steve", Body: "hello <script>alert(1)</script>"}},
+		{AtNs: base + 2, Event: chatlog.Event{Kind: chatlog.Private, Player: "Alex", Target: "Steve", Body: "what is your address"}},
+	}
+	if _, err := e.store.AppendChat(ctx, sv, rows, base+2); err != nil {
+		t.Fatal(err)
+	}
+
+	// A server manager cannot read it or change the watch words.
+	if r := kid.get("/chat"); r.status != http.StatusForbidden {
+		t.Fatalf("manager GET /chat = %d, want 403", r.status)
+	}
+	if r := kid.postForm("/chat/words", url.Values{"word": {"address"}}); r.status != http.StatusForbidden {
+		t.Fatalf("manager POST /chat/words = %d, want 403", r.status)
+	}
+	// Nor see it in the menu.
+	if r := kid.get("/"); strings.Contains(r.body, `href="/chat"`) {
+		t.Error("the manager's menu links to the chat archive")
+	}
+
+	r := parent.get("/chat")
+	if r.status != http.StatusOK || !strings.Contains(r.body, "what is your address") || !strings.Contains(r.body, "Chatty") {
+		t.Fatalf("parent GET /chat = %d, entries missing", r.status)
+	}
+	if strings.Contains(r.body, "<script>alert(1)</script>") || !strings.Contains(r.body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+		t.Error("chat text is not escaped on the page")
+	}
+
+	if r := parent.postForm("/chat/words", url.Values{"word": {"<b>"}}); r.status != http.StatusUnprocessableEntity {
+		t.Fatalf("bad watch word = %d, want 422", r.status)
+	}
+	if r := parent.postForm("/chat/words", url.Values{"word": {"address"}}); r.status != http.StatusSeeOther {
+		t.Fatalf("add watch word = %d, want 303", r.status)
+	}
+	r = parent.get("/chat?watch=1")
+	if !strings.Contains(r.body, "what is your address") || strings.Contains(r.body, "hello &lt;script") || !strings.Contains(r.body, "watch word: address") {
+		t.Errorf("watch filter: status %d, wrong entries", r.status)
+	}
+	if r := parent.get("/chat?kind=private&player=steve"); !strings.Contains(r.body, "what is your address") || strings.Contains(r.body, "hello &lt;script") {
+		t.Error("kind and player filter shows the wrong entries")
+	}
+	// A filter value that is not valid is refused, not dropped.
+	for _, q := range []string{"server=abc", "kind=bogus", "before=1", "before=x.y", "server=-1"} {
+		if r := parent.get("/chat?" + q); r.status != http.StatusBadRequest {
+			t.Errorf("GET /chat?%s = %d, want 400", q, r.status)
+		}
+	}
+	if r := parent.postForm("/chat/words/remove", url.Values{"word": {"address"}}); r.status != http.StatusSeeOther {
+		t.Fatalf("remove watch word = %d, want 303", r.status)
+	}
+	// A running server whose log is being read has no warning; the page
+	// warns only while the reading has not started or has stopped.
+	if r := kid.postForm(fmt.Sprintf("/servers/%d/start", sv), nil); r.status != http.StatusSeeOther {
+		t.Fatalf("start: %d", r.status)
+	}
+	e.settle()
+	e.rt.AddLog(e.mgr.ContainerName(sv), "[10:00:00 INFO]: <Steve> live line")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		r := parent.get("/chat")
+		if strings.Contains(r.body, "live line") && !strings.Contains(r.body, "is not being read") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("a followed server: live line shown %v, warning shown %v",
+				strings.Contains(r.body, "live line"), strings.Contains(r.body, "is not being read"))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// The server page tells the manager that chat is recorded.
+	if r := kid.get(fmt.Sprintf("/servers/%d", sv)); !strings.Contains(r.body, "Chat on this server is recorded") {
+		t.Error("the server page does not say that chat is recorded")
 	}
 }

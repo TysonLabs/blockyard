@@ -46,6 +46,7 @@ type Server struct {
 	cfg      Config
 	store    *store.Store
 	mgr      *servers.Manager
+	chat     ChatHealth
 	log      *slog.Logger
 	pages    *pageSet
 	assets   *assetSet
@@ -60,7 +61,8 @@ type Server struct {
 
 // New builds a server. When the database has no account yet it creates the
 // one-time setup code; read it with SetupCode and show it on the host.
-func New(ctx context.Context, cfg Config, st *store.Store, mgr *servers.Manager, log *slog.Logger) (*Server, error) {
+// chat may be nil: every running server then counts as not being read.
+func New(ctx context.Context, cfg Config, st *store.Store, mgr *servers.Manager, chat ChatHealth, log *slog.Logger) (*Server, error) {
 	pages, err := loadPages()
 	if err != nil {
 		return nil, err
@@ -82,6 +84,7 @@ func New(ctx context.Context, cfg Config, st *store.Store, mgr *servers.Manager,
 		cfg:       cfg,
 		store:     st,
 		mgr:       mgr,
+		chat:      chat,
 		log:       log,
 		pages:     pages,
 		assets:    assets,
@@ -182,6 +185,9 @@ func (s *Server) routes() []route {
 		{"POST /servers/{id}/delete", accessUser, s.handleServerDelete},
 
 		// The limits, and what happens to a deleted server's world.
+		{"GET /chat", accessParent, s.handleChat},
+		{"POST /chat/words", accessParent, s.handleChatWordAdd},
+		{"POST /chat/words/remove", accessParent, s.handleChatWordRemove},
 		{"GET /settings", accessParent, s.handleSettings},
 		{"POST /settings", accessParent, s.handleSettingsSave},
 		{"GET /trash", accessParent, s.handleTrash},

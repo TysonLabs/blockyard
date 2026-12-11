@@ -13,11 +13,14 @@ There is no separate front-end build at run time and no external service.
 | `internal/auth` | Password hashing (Argon2id) and the sign-in throttle |
 | `internal/runtime` | The container operations Blockyard needs, as an interface. `Docker` speaks the Engine API over the unix socket; `Fake` is the in-memory one for tests |
 | `internal/servers` | The manager: turns the desired state in the database into containers |
+| `internal/chatlog` | Reads player events (chat, private messages, joins, commands) out of console lines. Pure functions; `testdata/` holds real captures |
+| `internal/archive` | The archiver: follows each running server's log and stores the events |
 | `internal/web` | HTTP server: routes, the guard, handlers, rendering, static files |
 | `web` (package `webassets`) | Embeds `web/templates` and `web/static` into the binary |
 | `tools/css` | Node toolchain that compiles the CSS and vendors Alpine, Inter and the icons. Build time only |
 
 `internal/web` depends on `internal/store`, `internal/auth` and `internal/servers`.
+`internal/archive` depends on `internal/store`, `internal/runtime` and `internal/chatlog`.
 `internal/servers` depends on `internal/store` and `internal/runtime`. `internal/store`,
 `internal/auth` and `internal/runtime` depend on nothing of Blockyard's.
 
@@ -111,6 +114,29 @@ never as "stopped" or "absent".
 To add a choice to a server: a column in a new migration, the field in `store.Server` and
 `store.ServerInput` with its validation in `normalize`, the environment variable in
 `Manager.Spec`, the form field, the docs table in [security.md](security.md).
+
+## Chat archive
+
+1. `archive.Archiver.Run` keeps one follower per server that should run. A follower reads
+   the container's log with the runtime's own timestamp for each line
+   (`runtime.LogsSince`), passes each line to `chatlog.Parse`, and stores the events.
+2. The events and the position read to (`chat_cursors`) are written in one transaction
+   (`store.AppendChat`). A unique index makes a line that is read twice count once, and the
+   position only moves forward. So a follower can always start again from the stored
+   position: after a restart of Blockyard, of Docker or of the server.
+3. A player event is stored as soon as its line arrives. Lines that are not events only
+   move the position, at most every two seconds.
+4. **A container's log goes away with the container.** The manager therefore removes a
+   container only through `stopAndRemove`: stop, `Archiver.Drain` (read to the end of the
+   log), remove. If the drain fails, the stopped container is kept and the page says that
+   the chat log could not be saved yet.
+5. The time of an event is the runtime's timestamp, not the clock text in the line: the
+   line has no date.
+6. `chat_events` is append-only (triggers refuse UPDATE and DELETE), like the audit log.
+
+To support another log format: capture a real log into `internal/chatlog/testdata`, add
+the expected events to the tests, then add the pattern. Every pattern is anchored at the
+start of the line, after the server's own prefix.
 
 ## Static files
 

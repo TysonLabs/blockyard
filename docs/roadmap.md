@@ -22,29 +22,17 @@ Servers, parent limits and the deleted-servers page are built; see
 - A full start, a join and the allow-list sync checked on a home network (the checklist is
   in [operations.md](operations.md)).
 
-### 2. Chat archive
+### 2. Chat archive: what is left
 
-The reason Blockyard exists rather than an off-the-shelf panel.
+The archive, the parent page, filters and watch words are built; see
+[operations.md](operations.md) and [security.md](security.md). Still planned:
 
-- Blockyard follows each server's log, stores every line in its own database, and extracts
-  the messages: who, which server, when, what.
-- The archive is outside the server's folder. The kid cannot read, edit or delete it.
-  Deleting a server keeps its history.
-- A parent-only page shows the messages with search, filters by player and server, and
-  word alerts.
-- **Coverage is shown honestly per server.** What a server logs depends on its type:
-
-  | Server type | Public chat | Private messages (`/msg`, `/tell`) |
-  |---|---|---|
-  | Paper | Logged | Logged: Paper logs every player command by default |
-  | Fabric, Forge, NeoForge | Logged | Not logged by Fabric itself (tested on 1.21.4). Only with a command-logging mod that Blockyard adds and locks. To be verified per mod |
-  | Vanilla | Logged | Not logged (tested on 1.21.4) |
-  | Bedrock dedicated server | Not logged by the server | Not logged |
-
-  A parent setting decides whether the kid may create server types with incomplete
-  coverage. The default allows only full coverage.
-- Signs, books and renamed items are also ways to pass text. Capturing them is a later
-  step and will be listed in the coverage table when it exists.
+- A count of new marked entries on the parent's first page, and "seen" marks.
+- A notice to the parent (email or push) when a watch word appears.
+- Private messages on Fabric servers, with a command-logging mod that Blockyard adds and
+  locks. To be verified per mod.
+- Signs, books and renamed items.
+- A retention setting, and an export.
 - Chat in other apps (Discord and similar) never passes through the server and cannot be
   seen.
 

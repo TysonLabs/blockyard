@@ -93,6 +93,50 @@ type Manager struct {
 	// In particular, a restore must not make a row live while a purge is
 	// removing that server's world.
 	operations map[int64]*sync.Mutex
+
+	// beforeRemove, when set, runs after a container stopped and before it
+	// is removed: the last chance to read its log.
+	beforeRemove func(ctx context.Context, serverID int64) error
+}
+
+// SetBeforeRemove sets the step that runs between stopping a container and
+// removing it. Set it before Reconcile. When the step fails the container
+// is kept, stopped, and the request is reported as failed.
+func (m *Manager) SetBeforeRemove(fn func(ctx context.Context, serverID int64) error) {
+	m.beforeRemove = fn
+}
+
+// msgNoArchive is shown when the chat log of a stopped server could not be saved.
+const msgNoArchive = "The server stopped, but its chat log could not be saved yet. Try again in a moment."
+
+// errArchive marks a failure of the beforeRemove step.
+var errArchive = errors.New("the chat log could not be saved")
+
+// stopAndRemove stops a container with its grace period, lets the
+// beforeRemove step read its log, and removes it.
+func (m *Manager) stopAndRemove(ctx context.Context, id int64) error {
+	name := m.ContainerName(id)
+	if err := m.rt.Halt(ctx, name, StopGrace); err != nil {
+		return err
+	}
+	if m.beforeRemove != nil {
+		if err := m.beforeRemove(ctx, id); err != nil {
+			m.log.Error("chat log save before removal failed", "server_id", id, "error", err)
+			return errArchive
+		}
+	}
+	return m.rt.Stop(ctx, name, StopGrace)
+}
+
+// stopFailure is the fixed sentence for a failed stopAndRemove.
+func stopFailure(err error) string {
+	switch {
+	case errors.Is(err, errArchive):
+		return msgNoArchive
+	case errors.Is(err, runtime.ErrUnavailable):
+		return msgNoRuntime
+	}
+	return msgNoStop
 }
 
 // New builds a manager. Call Reconcile once the process is ready, and Close
@@ -259,12 +303,9 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		defer op.Unlock()
 		ctx, cancel := context.WithTimeout(m.ctx, stopTimeout)
 		defer cancel()
-		if err := m.rt.Stop(ctx, name, StopGrace); err != nil {
+		if err := m.stopAndRemove(ctx, id); err != nil {
 			m.log.Error("server stop failed", "server_id", id, "error", err)
-			if errors.Is(err, runtime.ErrUnavailable) {
-				return msgNoRuntime
-			}
-			return msgNoStop
+			return stopFailure(err)
 		}
 		return ""
 	}
@@ -343,14 +384,11 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 	// Minecraft saves the world. Run would replace it by force.
 	m.setPhase(w, StatusStopping)
 	hctx, hcancel := context.WithTimeout(m.ctx, stopTimeout)
-	err = m.rt.Stop(hctx, name, StopGrace)
+	err = m.stopAndRemove(hctx, id)
 	hcancel()
 	if err != nil {
 		m.log.Error("server stop before a start failed", "server_id", id, "error", err)
-		if errors.Is(err, runtime.ErrUnavailable) {
-			return msgNoRuntime
-		}
-		return msgNoStop
+		return stopFailure(err)
 	}
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
@@ -435,7 +473,7 @@ func (m *Manager) Purge(ctx context.Context, actor store.Actor, id int64) error 
 	// From here the work must finish even if the browser goes away.
 	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
 	defer cancel()
-	if err := m.rt.Stop(pctx, m.ContainerName(id), StopGrace); err != nil {
+	if err := m.stopAndRemove(pctx, id); err != nil {
 		return err
 	}
 	if err := m.rt.RemoveVolume(pctx, m.VolumeName(id)); err != nil {

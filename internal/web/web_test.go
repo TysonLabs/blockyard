@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/TysonLabs/blockyard/internal/archive"
 	"github.com/TysonLabs/blockyard/internal/auth"
 	"github.com/TysonLabs/blockyard/internal/runtime"
 	"github.com/TysonLabs/blockyard/internal/servers"
@@ -54,7 +55,9 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test"}, st, mgr, log)
+	arc := archive.New(st, rt, mgr.ContainerName, log)
+	mgr.SetBeforeRemove(arc.Drain)
+	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test"}, st, mgr, arc, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +66,12 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	// (registered earlier, so run later) the database.
 	t.Cleanup(mgr.Close)
 	t.Cleanup(ts.Close)
+	// The archiver runs as in the real program; it stops before the
+	// workers and the database go.
+	arcCtx, arcStop := context.WithCancel(context.Background())
+	arcDone := make(chan struct{})
+	go func() { arc.Run(arcCtx); close(arcDone) }()
+	t.Cleanup(func() { arcStop(); <-arcDone })
 	return &env{t: t, store: st, srv: srv, ts: ts, rt: rt, mgr: mgr}
 }
 
@@ -263,7 +272,7 @@ func TestRoutes_AccessMatrix(t *testing.T) {
 		// at a lower level fails here instead of skipping the checks below.
 		if f := strings.Fields(rt.pattern); len(f) == 2 {
 			parentArea := false
-			for _, area := range []string{"/people", "/audit", "/settings", "/trash"} {
+			for _, area := range []string{"/people", "/audit", "/settings", "/trash", "/chat"} {
 				parentArea = parentArea || strings.HasPrefix(f[1], area)
 			}
 			if parentArea != (rt.access == accessParent) {

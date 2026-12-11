@@ -8,8 +8,8 @@ here.
 Blockyard is a self-hosted portal that will let a kid run the family's Minecraft servers
 inside limits a parent sets. **Built today:** accounts, sign-in, parent and server-manager
 roles, the audit log, parent settings, and Minecraft Java servers in Docker containers
-(create, change, start, stop, restart, delete, restore, purge). **Planned, not built:** the
-chat archive, a console, Bedrock players, mods and backups. One Go
+(create, change, start, stop, restart, delete, restore, purge), and the parent-only chat
+archive. **Planned, not built:** a console, Bedrock players, mods and backups. One Go
 binary, `html/template` pages, Tailwind CSS v4 + Alpine.js (compiled and vendored, no CDN),
 SQLite. Read [docs/README.md](docs/README.md) first; [docs/roadmap.md](docs/roadmap.md)
 holds what is planned and the decisions already made.
@@ -53,6 +53,11 @@ The gate is `make vet && make test && make build && make css-check`.
 - **A request never waits for Docker.** It stores the wish and wakes the worker. See
   "Servers: desired state" in [docs/architecture.md](docs/architecture.md).
 - **Log lines and chat are untrusted text** from other people's children.
+- **The chat archive is the reason this exists.** A container's log goes away with the
+  container, so every removal goes through `Manager.stopAndRemove` (stop, read the rest of
+  the log into the archive, remove). Never remove a server's container another way. The
+  parser (`internal/chatlog`) only knows formats captured from real servers
+  (`testdata/`); add a capture before you add a pattern.
 - **Migrations are append-only**: add `internal/store/migrations/NNNN_name.sql`; never edit
   one that has shipped.
 - **No new runtime dependency** without a reason stated in the pull request.

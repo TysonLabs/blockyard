@@ -23,8 +23,11 @@ Early. This build has:
   port range, and which server types are allowed.
 - **Deletes keep the world.** Only a parent can restore a deleted server or remove its
   world for good.
+- **A chat archive for the parent.** What players write on each server (public chat, and
+  on Paper servers private messages too), who joined and left, and the commands players
+  ran. Search, filters and watch words. Nobody can edit or delete it.
 
-The chat archive, a console, Bedrock players, mods and backups are **not built yet**. The
+A console, Bedrock players, mods and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).
 
 The server features are tested against a real Docker Engine with Paper 1.21.4: a full
