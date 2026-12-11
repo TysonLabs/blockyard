@@ -4,7 +4,7 @@
   "private": true,
   "description": "Front-end build toolchain for Blockyard (make css). Compiles Tailwind v4 and copies the vendored Alpine.js, Inter font and Heroicons into web/.",
   "scripts": {
-    "build": "tailwindcss -i ../../web/static/css/input.css -o ../../web/static/css/tw.css --minify",
+    "build": "tailwindcss -i input.css -o ../../web/static/css/tw.css --minify",
     "vendor": "node vendor.mjs"
   },
   "devDependencies": {

@@ -82,8 +82,11 @@ Everything is in the data directory:
 | `blockyard.db` | Accounts (password hashes), sessions, the audit log |
 | `blockyard.db-wal`, `blockyard.db-shm` | SQLite's write-ahead log. They belong to the database |
 
-To back up, stop Blockyard and copy the directory, or run
-`sqlite3 blockyard.db ".backup backup.db"` while it runs.
+To back up, stop Blockyard and copy the directory. Or, while it runs:
+
+```sh
+sqlite3 /path/to/data/blockyard.db ".backup /path/to/backup.db"
+```
 
 A database written by a newer Blockyard is refused by an older one, with a message that
 names both schema versions.

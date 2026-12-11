@@ -245,6 +245,18 @@ func TestRoutes_AccessMatrix(t *testing.T) {
 			}
 		}
 
+		// The policy is stated here, apart from the route table: every
+		// /people and /audit route is for a parent only. A route registered
+		// at a lower level fails here instead of skipping the checks below.
+		if f := strings.Fields(rt.pattern); len(f) == 2 {
+			parentArea := strings.HasPrefix(f[1], "/people") || strings.HasPrefix(f[1], "/audit")
+			if parentArea != (rt.access == accessParent) {
+				t.Errorf("%s: parent-only area is %v but the route is registered as parent-only %v", rt.pattern, parentArea, rt.access == accessParent)
+			}
+		} else {
+			t.Errorf("%s: pattern is not \"METHOD /path\"", rt.pattern)
+		}
+
 		switch rt.access {
 		case accessUser:
 			sawUser++

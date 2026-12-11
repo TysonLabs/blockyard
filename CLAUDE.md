@@ -5,8 +5,10 @@ here.
 
 ## What this is
 
-Blockyard is a self-hosted portal that lets a kid run the family's Minecraft servers inside
-limits a parent sets, with an audit log and (planned) a chat archive for the parent. One Go
+Blockyard is a self-hosted portal that will let a kid run the family's Minecraft servers
+inside limits a parent sets. **Built today:** accounts, sign-in, parent and server-manager
+roles, and the audit log. **Planned, not built:** server management, the chat archive, mods
+and backups. One Go
 binary, `html/template` pages, Tailwind CSS v4 + Alpine.js (compiled and vendored, no CDN),
 SQLite. Read [docs/README.md](docs/README.md) first; [docs/roadmap.md](docs/roadmap.md)
 holds what is planned and the decisions already made.

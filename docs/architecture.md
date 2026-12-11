@@ -36,7 +36,9 @@ There is no separate front-end build at run time and no external service.
 Add one line to `routes()` in `internal/web/server.go` with its access level. That is the
 only place routes are declared. `TestRoutes_AccessMatrix` walks the list and fails when a
 route is reachable without the session, role or CSRF token its level needs. A route that
-needs no session must also be added to that test's `public` list, on purpose.
+needs no session must also be added to that test's `public` list, on purpose. The test also
+states the policy on its own: every `/people` and `/audit` route is parent-only. A new
+parent-only area must be added to that rule.
 
 ### Adding a page
 
