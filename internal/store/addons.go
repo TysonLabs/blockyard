@@ -437,7 +437,8 @@ func (s *Store) ServerAddons(ctx context.Context, serverID int64) ([]*Addon, err
 
 func serverAddons(ctx context.Context, q querier, serverID int64) ([]*Addon, error) {
 	return listAddons(ctx, q, "SELECT "+addonCols+` FROM addons WHERE retired_at IS NULL
-		AND id IN (SELECT addon_id FROM server_addons WHERE server_id = ?) ORDER BY title COLLATE NOCASE, id`, serverID)
+		AND loader = (SELECT CASE kind WHEN 'paper' THEN 'paper' WHEN 'fabric' THEN 'fabric' ELSE '' END FROM servers WHERE id = ?)
+		AND id IN (SELECT addon_id FROM server_addons WHERE server_id = ?) ORDER BY title COLLATE NOCASE, id`, serverID, serverID)
 }
 
 // AddServerAddon puts a library add-on on a server. It applies at the

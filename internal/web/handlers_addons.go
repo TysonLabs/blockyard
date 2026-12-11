@@ -171,9 +171,12 @@ func (s *Server) handleAddonFind(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderAddonProject(w http.ResponseWriter, r *http.Request, status int, projectID, loader, version, reason, errText string) {
 	view := findView{Loader: loader, Version: version, Reason: reason}
 	if !s.catalogue(w, r, view, func(c Catalogue) (err error) {
-		if view.Project, err = c.ProjectByID(r.Context(), projectID); err != nil {
-			return err
-		}
+		view.Project, err = c.ProjectByID(r.Context(), projectID)
+		return err
+	}) {
+		return
+	}
+	if !s.catalogue(w, r, view, func(c Catalogue) (err error) {
 		view.Versions, err = c.Versions(r.Context(), projectID, loader, version)
 		return err
 	}) {
@@ -210,9 +213,12 @@ func (s *Server) handleAddonRequest(w http.ResponseWriter, r *http.Request) {
 	var v *modrinth.Version
 	var p *modrinth.Project
 	if !s.catalogue(w, r, findView{Loader: string(loader)}, func(c Catalogue) (err error) {
-		if v, err = c.VersionByID(r.Context(), versionID); err != nil {
-			return err
-		}
+		v, err = c.VersionByID(r.Context(), versionID)
+		return err
+	}) {
+		return
+	}
+	if !s.catalogue(w, r, findView{Loader: string(loader)}, func(c Catalogue) (err error) {
 		p, err = c.ProjectByID(r.Context(), v.ProjectID)
 		return err
 	}) {

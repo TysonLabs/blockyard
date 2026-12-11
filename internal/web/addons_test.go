@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/TysonLabs/blockyard/internal/modrinth"
 	"github.com/TysonLabs/blockyard/internal/store"
@@ -24,6 +25,7 @@ type fakeCatalogue struct {
 	serve     []byte // nil = the announced file
 	downloads int
 	searches  int
+	calls     int
 }
 
 var fakeJar = []byte("PK-luckperms-jar")
@@ -50,6 +52,7 @@ func (c *fakeCatalogue) isDown() bool {
 func (c *fakeCatalogue) Search(_ context.Context, query, loader, _ string) ([]modrinth.Project, error) {
 	c.mu.Lock()
 	c.searches++
+	c.calls++
 	c.mu.Unlock()
 	if c.isDown() {
 		return nil, modrinth.ErrUnavailable
@@ -61,6 +64,9 @@ func (c *fakeCatalogue) Search(_ context.Context, query, loader, _ string) ([]mo
 }
 
 func (c *fakeCatalogue) ProjectByID(_ context.Context, id string) (*modrinth.Project, error) {
+	c.mu.Lock()
+	c.calls++
+	c.mu.Unlock()
 	if c.isDown() {
 		return nil, modrinth.ErrUnavailable
 	}
@@ -71,6 +77,9 @@ func (c *fakeCatalogue) ProjectByID(_ context.Context, id string) (*modrinth.Pro
 }
 
 func (c *fakeCatalogue) Versions(_ context.Context, id, loader, _ string) ([]modrinth.Version, error) {
+	c.mu.Lock()
+	c.calls++
+	c.mu.Unlock()
 	if id != "Vebnzrzj" {
 		return nil, modrinth.ErrNotFound
 	}
@@ -81,6 +90,9 @@ func (c *fakeCatalogue) Versions(_ context.Context, id, loader, _ string) ([]mod
 }
 
 func (c *fakeCatalogue) VersionByID(_ context.Context, id string) (*modrinth.Version, error) {
+	c.mu.Lock()
+	c.calls++
+	c.mu.Unlock()
 	if c.isDown() {
 		return nil, modrinth.ErrUnavailable
 	}
@@ -289,6 +301,24 @@ func TestAddons_CatalogueDownAndSearchLimit(t *testing.T) {
 		t.Fatal("searches were never held back")
 	}
 	_ = store.MaxAddonBytes
+}
+
+func TestAddons_CatalogueLimitCountsEveryRemoteCall(t *testing.T) {
+	e := newEnvWithFamily(t)
+	kid := e.signedIn("kiddo", kidPW)
+	now := time.Now()
+	for i := 0; i < gateCalls-1; i++ {
+		e.srv.gate.calls = append(e.srv.gate.calls, now)
+	}
+	if r := kid.get("/addons/find/Vebnzrzj?loader=paper"); r.status != http.StatusTooManyRequests {
+		t.Fatalf("two-call project page with one catalogue call left = %d, want %d", r.status, http.StatusTooManyRequests)
+	}
+	e.cat.mu.Lock()
+	calls := e.cat.calls
+	e.cat.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("catalogue received %d calls after the limit, want 1", calls)
+	}
 }
 
 func TestMCVersions(t *testing.T) {

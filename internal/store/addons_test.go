@@ -163,3 +163,32 @@ func TestAddons_RefusesWhatCannotBeUsed(t *testing.T) {
 	// A declined version can be asked for again.
 	askFor(t, s, "ver00003", LoaderFabric)
 }
+
+func TestServerAddons_FiltersAssociationsAfterServerKindChanges(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	acceptEULA(t, s, func(set *Settings) { set.AllowPartialChat = true })
+	kid, parent := Actor{Name: "kiddo"}, Actor{Name: "dana"}
+
+	r := askFor(t, s, "ver00004", LoaderPaper)
+	a, err := s.ApproveAddonRequest(ctx, parent, r.ID, r.SHA512, r.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sv, err := s.CreateServer(ctx, kid, input("Changes type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddServerAddon(ctx, kid, sv.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	in := input("Changes type")
+	in.Kind = KindFabric
+	if _, err := s.UpdateServer(ctx, kid, sv.ID, in); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ServerAddons(ctx, sv.ID); err != nil || len(got) != 0 {
+		t.Fatalf("Fabric server got its old Paper add-on: %+v, %v", got, err)
+	}
+}

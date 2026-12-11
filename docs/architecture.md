@@ -148,7 +148,8 @@ with the facts as they were then) and `server_addons` (which server uses which e
 
 1. **Find.** `GET /addons/find` and `/addons/find/{project}` ask the catalogue through the
    `Catalogue` interface in `internal/web` (`*modrinth.Client` in the program, a stand-in
-   in tests). One gate limits all catalogue calls to 40 a minute, whoever clicks.
+   in tests). One gate limits all catalogue calls to 40 a minute, whoever clicks; every remote call
+   counts.
 2. **Ask.** `POST /addons/requests` takes a version id, a loader and a reason. The handler
    fetches the version and its project from the catalogue again and stores **those** facts:
    file name, size, SHA-512 and download address. Nothing else from the browser is used.
@@ -172,6 +173,10 @@ with the facts as they were then) and `server_addons` (which server uses which e
 The file name inside the container is `by<id>-<file name>`. `store` accepts a file name
 only when it is letters, digits and `._+-` and ends in `.jar`, because the name becomes
 part of a comma-separated list.
+
+A server's type can change on its edit page. `store.ServerAddons` returns only entries
+whose loader fits the server's type now, so a plugin never reaches a Fabric server. The
+entries come back if the type is changed back.
 
 A retired entry leaves the library and every server in one transaction. Its file stays on
 disk: a running server still uses it until its next start.
