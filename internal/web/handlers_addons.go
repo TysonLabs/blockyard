@@ -81,6 +81,9 @@ func (s *Server) renderAddons(w http.ResponseWriter, r *http.Request, status int
 	if view.Decided, err = s.store.ListAddonRequests(ctx, false); err != nil {
 		fail("decided", err)
 	}
+	if view.LoadError && status == http.StatusOK {
+		status = http.StatusServiceUnavailable
+	}
 	s.render(w, r, status, "app", "addons", pageData{Title: "Add-ons", ActiveNav: "addons", Error: errText, Data: view})
 }
 

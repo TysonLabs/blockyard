@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // Loader is what an add-on file is made for.
@@ -228,7 +229,7 @@ func (s *Store) RequestAddon(ctx context.Context, actor Actor, in NewAddonReques
 		return nil, err
 	}
 	in.Reason = strings.TrimSpace(in.Reason)
-	if in.Reason == "" || len(in.Reason) > 300 || strings.ContainsFunc(in.Reason, func(r rune) bool { return r < 0x20 && r != '\n' && r != '\r' }) {
+	if in.Reason == "" || utf8.RuneCountInString(in.Reason) > 300 || strings.ContainsFunc(in.Reason, func(r rune) bool { return r < 0x20 && r != '\n' && r != '\r' }) {
 		return nil, ErrBadReason
 	}
 	in.Reason = strings.Join(strings.Fields(in.Reason), " ")

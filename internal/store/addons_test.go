@@ -147,6 +147,10 @@ func TestAddons_RefusesWhatCannotBeUsed(t *testing.T) {
 			t.Errorf("%s: %v, want ErrBadAddon", name, err)
 		}
 	}
+	// The limit counts characters, as the form's maxlength does.
+	if _, err := s.RequestAddon(ctx, kid, NewAddonRequest{AddonFile: addonFile("ver00009", LoaderPaper), URL: "https://cdn.modrinth.com/x.jar", Reason: strings.Repeat("é", 300)}); err != nil {
+		t.Errorf("a reason of 300 characters: %v", err)
+	}
 	for _, reason := range []string{"", "   ", strings.Repeat("x", 301)} {
 		in := NewAddonRequest{AddonFile: addonFile("ver00002", LoaderPaper), URL: "https://cdn.modrinth.com/x.jar", Reason: reason}
 		if _, err := s.RequestAddon(ctx, kid, in); !errors.Is(err, ErrBadReason) {
