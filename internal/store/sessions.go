@@ -43,10 +43,12 @@ func HashToken(token string) []byte {
 	return sum[:]
 }
 
-// CreateSession signs userID in and returns the cookie value. It refuses a
-// disabled or missing account inside the same transaction as the insert, so
-// a sign-in that races a disable cannot leave a session behind.
-func (s *Store) CreateSession(ctx context.Context, userID int64) (token string, sess *Session, err error) {
+// CreateSession signs userID in with the password hash that was just verified
+// and returns the cookie value. It refuses a disabled or missing account, or
+// an account whose password changed since verification, inside the same
+// transaction as the insert. A sign-in that races a disable or password reset
+// therefore cannot leave a session behind.
+func (s *Store) CreateSession(ctx context.Context, userID int64, verifiedHash string) (token string, sess *Session, err error) {
 	token, err = randomToken()
 	if err != nil {
 		return "", nil, err
@@ -65,14 +67,15 @@ func (s *Store) CreateSession(ctx context.Context, userID int64) (token string, 
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var disabled int
-		var username string
-		if err := tx.QueryRowContext(ctx, "SELECT disabled, username FROM users WHERE id = ?", userID).Scan(&disabled, &username); err != nil {
+		var username, currentHash string
+		if err := tx.QueryRowContext(ctx, "SELECT disabled, username, password_hash FROM users WHERE id = ?", userID).
+			Scan(&disabled, &username, &currentHash); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrNotFound
 			}
 			return err
 		}
-		if disabled != 0 {
+		if disabled != 0 || verifiedHash == "" || currentHash != verifiedHash {
 			return ErrNotFound
 		}
 		if _, err := tx.ExecContext(ctx,

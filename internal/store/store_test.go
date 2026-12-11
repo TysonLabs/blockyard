@@ -226,7 +226,7 @@ func TestSetDisabled_Rules(t *testing.T) {
 		t.Fatalf("disable missing: got %v, want ErrNotFound", err)
 	}
 
-	tok, _, err := s.CreateSession(ctx, kid.ID)
+	tok, _, err := s.CreateSession(ctx, kid.ID, kid.PasswordHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestSetDisabled_Rules(t *testing.T) {
 	if _, _, err := s.SessionUser(ctx, tok); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session of a disabled account still resolves: %v", err)
 	}
-	if _, _, err := s.CreateSession(ctx, kid.ID); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.CreateSession(ctx, kid.ID, kid.PasswordHash); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("created a session for a disabled account: %v", err)
 	}
 	if err := s.SetDisabled(ctx, actor, kid.ID, false); err != nil {
@@ -275,7 +275,7 @@ func TestSessions_ExpiryIdleAndTouch(t *testing.T) {
 	s.SetClock(c.Now)
 	u := mustManager(t, s, "kiddo")
 
-	tok, sess, err := s.CreateSession(ctx, u.ID)
+	tok, sess, err := s.CreateSession(ctx, u.ID, u.PasswordHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestSessions_ExpiryIdleAndTouch(t *testing.T) {
 	}
 
 	// Unused for the idle limit: ends.
-	tok2, _, err := s.CreateSession(ctx, u.ID)
+	tok2, _, err := s.CreateSession(ctx, u.ID, u.PasswordHash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,8 +322,8 @@ func TestSessions_ExpiryIdleAndTouch(t *testing.T) {
 	}
 
 	// Prune removes dead rows and keeps live ones.
-	live, _, _ := s.CreateSession(ctx, u.ID)
-	dead, _, _ := s.CreateSession(ctx, u.ID)
+	live, _, _ := s.CreateSession(ctx, u.ID, u.PasswordHash)
+	dead, _, _ := s.CreateSession(ctx, u.ID, u.PasswordHash)
 	_ = dead
 	if _, err := s.db.ExecContext(ctx, "UPDATE sessions SET last_seen_at = 0 WHERE token_hash = ?", HashToken(dead)); err != nil {
 		t.Fatal(err)
@@ -341,9 +341,9 @@ func TestSetPassword_EndsOtherSessions(t *testing.T) {
 	s := openTest(t)
 	u := mustManager(t, s, "kiddo")
 	other := mustManager(t, s, "friend")
-	keep, keepSess, _ := s.CreateSession(ctx, u.ID)
-	drop, _, _ := s.CreateSession(ctx, u.ID)
-	bystander, _, _ := s.CreateSession(ctx, other.ID)
+	keep, keepSess, _ := s.CreateSession(ctx, u.ID, u.PasswordHash)
+	drop, _, _ := s.CreateSession(ctx, u.ID, u.PasswordHash)
+	bystander, _, _ := s.CreateSession(ctx, other.ID, other.PasswordHash)
 
 	if err := s.SetPassword(ctx, ActorOf(u), u.ID, "$argon2id$new", keepSess.TokenHash); err != nil {
 		t.Fatal(err)
@@ -374,6 +374,51 @@ func TestSetPassword_EndsOtherSessions(t *testing.T) {
 	}
 	if err := s.SetPassword(ctx, Actor{Name: "x"}, u.ID, "", nil); err == nil {
 		t.Errorf("an empty hash was stored")
+	}
+}
+
+func TestCreateSession_RefusesPasswordChangedAfterVerification(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	u := mustManager(t, s, "kiddo")
+	verifiedHash := u.PasswordHash
+
+	// This is the login/reset race: the login has verified the old hash, then
+	// a parent changes the password before the login inserts its session.
+	const newHash = "$argon2id$new"
+	if err := s.SetPassword(ctx, Actor{Name: "parent"}, u.ID, newHash, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.CreateSession(ctx, u.ID, verifiedHash); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session created from a superseded password hash: %v", err)
+	}
+	if _, _, err := s.CreateSession(ctx, u.ID, newHash); err != nil {
+		t.Fatalf("current password hash did not create a session: %v", err)
+	}
+}
+
+func TestSetPassword_EndedSessionCannotUndoReset(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	u := mustManager(t, s, "kiddo")
+	_, sess, err := s.CreateSession(ctx, u.ID, u.PasswordHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const parentHash = "$argon2id$parent-reset"
+	if err := s.SetPassword(ctx, Actor{Name: "parent"}, u.ID, parentHash, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPassword(ctx, ActorOf(u), u.ID, "$argon2id$stale-self-change", sess.TokenHash); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("password changed through a session ended by the reset: %v", err)
+	}
+	got, err := s.UserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.PasswordHash != parentHash {
+		t.Fatalf("stale self-change overwrote the parent's reset: %q", got.PasswordHash)
 	}
 }
 

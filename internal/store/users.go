@@ -246,7 +246,8 @@ func (s *Store) ListUsers(ctx context.Context) ([]*User, error) {
 }
 
 // SetPassword stores a new password hash and ends the account's sessions,
-// except the one whose token hash is keepSession (nil ends them all).
+// except the one whose token hash is keepSession (nil ends them all). When a
+// session is kept, the change is refused if that session has already ended.
 func (s *Store) SetPassword(ctx context.Context, actor Actor, userID int64, hash string, keepSession []byte) error {
 	if hash == "" {
 		return errors.New("empty password hash")
@@ -255,6 +256,16 @@ func (s *Store) SetPassword(ctx context.Context, actor Actor, userID int64, hash
 		u, err := scanUser(tx.QueryRowContext(ctx, "SELECT "+userCols+" FROM users WHERE id = ?", userID))
 		if err != nil {
 			return err
+		}
+		if keepSession != nil {
+			var exists int
+			if err := tx.QueryRowContext(ctx,
+				"SELECT count(*) FROM sessions WHERE user_id = ? AND token_hash = ?", userID, keepSession).Scan(&exists); err != nil {
+				return err
+			}
+			if exists == 0 {
+				return ErrNotFound
+			}
 		}
 		now := s.nowMillis()
 		if _, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?", hash, now, userID); err != nil {

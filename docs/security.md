@@ -40,6 +40,8 @@ Blockyard is made for one house. The design assumes:
 
   While a limit is reached, attempts are refused without checking the password. A correct
   password does not reset the per-account or per-address counts.
+- An attempt counts from the moment its check starts, not when it fails. Many guesses sent
+  at the same time therefore cannot pass the limits together.
 - The limits are kept in memory. A restart clears them.
 - Changing your own password asks for the current one, under the same limits. A browser
   left signed in is not enough to take over an account.
@@ -51,6 +53,9 @@ Blockyard is made for one house. The design assumes:
 - A session ends 30 days after sign-in, or after 7 days without use.
 - Disabling an account, or setting its password, ends its sessions at once. When you change
   your own password, your other sessions end and the one you are using stays.
+- A password change wins over requests that were already running. A sign-in that was
+  checked against the old password gets no session, and an own-password change sent from a
+  session that has just been ended is refused.
 - A session whose row cannot be read (a database error) is refused with an error page. It
   is never treated as "signed in" or silently as "signed out".
 

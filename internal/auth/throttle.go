@@ -19,8 +19,9 @@ const (
 )
 
 type bucket struct {
-	count int
-	start time.Time
+	count   int
+	pending int
+	start   time.Time
 }
 
 // Throttle counts failed sign-ins in memory. The zero value is not usable;
@@ -54,29 +55,52 @@ func (t *Throttle) live(key string, now time.Time) *bucket {
 }
 
 // Allow reports whether a sign-in attempt for account from addr may be
-// checked now. account must be a normalised username (bounded length);
-// callers pass a fixed placeholder for a name that fails the grammar.
+// checked now and, when it may, reserves one attempt in each bucket. The
+// reservation prevents concurrent requests from all passing the check before
+// any of their password hashes finish. The caller must finish an allowed
+// attempt with Fail, Succeed or Cancel. account must be a normalised username
+// (bounded length); callers pass a fixed placeholder for a name that fails
+// the grammar.
 func (t *Throttle) Allow(account, addr string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
 	pair, acct, ad := keys(account, addr)
-	if b := t.live(pair, now); b != nil && b.count >= throttlePairMax {
-		return false
-	}
-	if b := t.live(acct, now); b != nil && b.count >= throttleAccountMax {
-		return false
-	}
-	if b := t.live(ad, now); b != nil && b.count >= throttleAddrMax {
-		return false
-	}
-	// With the table full and nothing expired, an untracked key cannot be
-	// counted. Refuse it: an attempt that cannot be counted is not allowed.
-	if len(t.buckets) >= throttleMaxKeys {
-		t.sweep(now)
-		if len(t.buckets) >= throttleMaxKeys {
-			return t.buckets[pair] != nil
+	ks := []string{pair, acct, ad}
+	limits := []int{throttlePairMax, throttleAccountMax, throttleAddrMax}
+	bs := make([]*bucket, len(ks))
+	missing := 0
+	for i, k := range ks {
+		bs[i] = t.live(k, now)
+		if bs[i] == nil {
+			missing++
+			continue
 		}
+		if bs[i].count+bs[i].pending >= limits[i] {
+			return false
+		}
+	}
+	// With the table full and nothing expired, an attempt whose three
+	// dimensions cannot all be counted is not allowed.
+	if len(t.buckets)+missing > throttleMaxKeys {
+		t.sweep(now)
+		missing = 0
+		for i, k := range ks {
+			bs[i] = t.live(k, now)
+			if bs[i] == nil {
+				missing++
+			}
+		}
+		if len(t.buckets)+missing > throttleMaxKeys {
+			return false
+		}
+	}
+	for i, k := range ks {
+		if bs[i] == nil {
+			bs[i] = &bucket{start: now}
+			t.buckets[k] = bs[i]
+		}
+		bs[i].pending++
 	}
 	return true
 }
@@ -101,6 +125,9 @@ func (t *Throttle) Fail(account, addr string) (locked bool) {
 			b = &bucket{start: now}
 			t.buckets[k] = b
 		}
+		if b.pending > 0 {
+			b.pending--
+		}
 		b.count++
 		if b.count == limits[k] {
 			locked = true
@@ -109,14 +136,52 @@ func (t *Throttle) Fail(account, addr string) (locked bool) {
 	return locked
 }
 
-// Succeed clears the account+address pair after a good sign-in. The
-// per-account and per-address counts stay: a correct password from one
-// device does not reset the guesses made elsewhere.
+// Succeed completes one reserved attempt and clears prior failures for the
+// account+address pair. The per-account and per-address failure counts stay:
+// a correct password from one device does not reset guesses made elsewhere.
 func (t *Throttle) Succeed(account, addr string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	pair, _, _ := keys(account, addr)
-	delete(t.buckets, pair)
+	now := t.now()
+	pair, acct, ad := keys(account, addr)
+	if b := t.live(pair, now); b != nil {
+		if b.pending > 0 {
+			b.pending--
+		}
+		b.count = 0
+		if b.pending == 0 {
+			delete(t.buckets, pair)
+		}
+	}
+	for _, k := range []string{acct, ad} {
+		if b := t.live(k, now); b != nil {
+			if b.pending > 0 {
+				b.pending--
+			}
+			if b.count == 0 && b.pending == 0 {
+				delete(t.buckets, k)
+			}
+		}
+	}
+}
+
+// Cancel releases one reserved attempt without changing any failure count.
+// It is used when the database fails before authentication can finish.
+func (t *Throttle) Cancel(account, addr string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.now()
+	pair, acct, ad := keys(account, addr)
+	for _, k := range []string{pair, acct, ad} {
+		if b := t.live(k, now); b != nil {
+			if b.pending > 0 {
+				b.pending--
+			}
+			if b.count == 0 && b.pending == 0 {
+				delete(t.buckets, k)
+			}
+		}
+	}
 }
 
 func (t *Throttle) sweep(now time.Time) {

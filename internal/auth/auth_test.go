@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -146,6 +148,39 @@ func TestThrottle_PairLockAndWindow(t *testing.T) {
 	c.t = c.t.Add(time.Second)
 	if !th.Allow("dana", "10.0.0.5") {
 		t.Fatal("lock outlived the window")
+	}
+}
+
+func TestThrottle_InFlightAttemptsAreBounded(t *testing.T) {
+	c := &fakeClock{t: time.Unix(1_800_000_000, 0)}
+	th := NewThrottle(c.now)
+
+	// Password checks finish after Allow. Hold every allowed attempt in
+	// flight at once, as parallel HTTP requests do while waiting for Argon2.
+	const requests = 40
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var allowed atomic.Int32
+	for range requests {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if th.Allow("dana", "10.0.0.5") {
+				allowed.Add(1)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if got := int(allowed.Load()); got != throttlePairMax {
+		t.Fatalf("%d concurrent password checks allowed, want %d", got, throttlePairMax)
+	}
+	for range throttlePairMax {
+		th.Fail("dana", "10.0.0.5")
+	}
+	if th.Allow("dana", "10.0.0.5") {
+		t.Fatal("attempt allowed after the in-flight failures completed")
 	}
 }
 

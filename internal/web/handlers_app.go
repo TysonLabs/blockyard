@@ -39,6 +39,7 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnprocessableEntity, "Your current password is not correct.")
 		return
 	}
+	s.throttle.Succeed(st.user.Username, addr)
 	pw := r.PostForm.Get("password")
 	if pw != r.PostForm.Get("password_confirm") {
 		refuse(http.StatusUnprocessableEntity, "The two new passwords do not match.")
@@ -49,7 +50,11 @@ func (s *Server) handleAccountPassword(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnprocessableEntity, sentence(err))
 		return
 	}
-	if err := s.store.SetPassword(r.Context(), store.ActorOf(st.user), st.user.ID, hash, st.sess.TokenHash); err != nil {
+	if err := s.store.SetPassword(r.Context(), store.ActorOf(st.user), st.user.ID, hash, st.sess.TokenHash); errors.Is(err, store.ErrNotFound) {
+		s.clearCookie(w, sessionCookie)
+		s.renderError(w, r, http.StatusUnauthorized, "Your session has ended. Sign in again.")
+		return
+	} else if err != nil {
 		s.log.Error("password change failed", "user_id", st.user.ID, "error", err)
 		refuse(http.StatusInternalServerError, msgSaveFail)
 		return

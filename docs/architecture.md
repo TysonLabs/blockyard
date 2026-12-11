@@ -57,6 +57,9 @@ needs no session must also be added to that test's `public` list, on purpose.
 - **Write transactions take the write lock when they begin** (`_txlock=immediate`), so a
   check and the write that depends on it cannot interleave with another writer. The setup
   race (`CreateFirstParent`) and the last-parent rule (`SetDisabled`) rely on it.
+- **A decision made outside a transaction is checked again inside it.** `CreateSession`
+  takes the password hash the caller verified and refuses when the stored one differs;
+  `SetPassword` refuses when the session it should keep is gone.
 - **Times** are unix milliseconds, UTC. Pages show them in the host's time zone.
 - **Usernames** pass through `NormalizeUsername` before every write and every lookup.
 - **Accounts are never deleted**, only disabled.

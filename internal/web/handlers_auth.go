@@ -25,8 +25,8 @@ const unknownAccount = "?"
 // it is not a valid username, so it cannot collide with an account.
 const setupAccount = "?setup"
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID int64) error {
-	token, _, err := s.store.CreateSession(r.Context(), userID)
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user *store.User) error {
+	token, _, err := s.store.CreateSession(r.Context(), user.ID, user.PasswordHash)
 	if err != nil {
 		return err
 	}
@@ -66,6 +66,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnprocessableEntity, "That setup code is not correct. Copy it from the Blockyard log on the host.")
 		return
 	}
+	s.throttle.Succeed(setupAccount, addr)
 	pw := r.PostForm.Get("password")
 	if pw != r.PostForm.Get("password_confirm") {
 		refuse(http.StatusUnprocessableEntity, "The two passwords do not match.")
@@ -94,7 +95,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.clearSetupCode()
 	s.log.Info("setup complete", "user_id", u.ID)
-	if err := s.startSession(w, r, u.ID); err != nil {
+	if err := s.startSession(w, r, u); err != nil {
 		s.log.Error("session create failed", "error", err)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
@@ -140,6 +141,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			// The account could not be read. Do not count it as a wrong
 			// password, and do not let anyone in.
+			s.throttle.Cancel(account, addr)
 			s.log.Error("sign-in lookup failed", "error", err)
 			refuse(http.StatusServiceUnavailable, "Blockyard cannot read its database right now. Try again in a moment.")
 			return
@@ -173,7 +175,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnprocessableEntity, msgBadLogin)
 		return
 	}
-	if err := s.startSession(w, r, user.ID); err != nil {
+	if err := s.startSession(w, r, user); err != nil {
+		s.throttle.Cancel(account, addr)
 		if errors.Is(err, store.ErrNotFound) {
 			// Disabled between the check and the session insert.
 			refuse(http.StatusUnprocessableEntity, msgBadLogin)
