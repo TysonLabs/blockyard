@@ -321,7 +321,7 @@ func TestDocker_LogsSinceCutsLinesAndKeepsTheirTimes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"01.500000000 on stderr", "01.000000001 [10:00:01 INFO]: <Steve> hello", "02.000000000 two", "03.000000000 three"}
+	want := []string{"01.500000000 on stderr", "01.000000001 [10:00:01 INFO]: <Steve> hello", "02.000000000 two", "03.000000000 three", "04.000000000 cut off without a line end"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("lines:\n got %q\nwant %q", got, want)
 	}

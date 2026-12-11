@@ -367,6 +367,10 @@ func TestChat_PageFiltersAndWatchWords(t *testing.T) {
 	if r := parent.get("/chat?kind=private&player=steve"); !strings.Contains(r.body, "what is your address") || strings.Contains(r.body, "hello &lt;script") {
 		t.Error("kind and player filter shows the wrong entries")
 	}
+	// The way back from an older page keeps the filter.
+	if r := parent.get("/chat?kind=private&before=9000000000000000000.9"); r.status != http.StatusOK || !strings.Contains(r.body, `href="/chat?kind=private"`) {
+		t.Errorf("first-page link on a filtered older page: status %d", r.status)
+	}
 	// A filter value that is not valid is refused, not dropped.
 	for _, q := range []string{
 		"server=abc", "kind=bogus", "before=1", "before=x.y", "server=-1",

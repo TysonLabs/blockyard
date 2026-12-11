@@ -84,7 +84,7 @@
   <div class="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
     <span class="text-slate-500 dark:text-slate-400">Newest first.</span>
     <span class="flex shrink-0 gap-2">
-      {{if $d.Paged}}<a href="/chat" class="btn-secondary gap-1 py-1.5">{{template "icon-chevron-left" "size-4"}} First page</a>{{end}}
+      {{if $d.Paged}}<a href="{{$d.FirstURL}}" class="btn-secondary gap-1 py-1.5">{{template "icon-chevron-left" "size-4"}} First page</a>{{end}}
       {{if $d.OlderURL}}<a href="{{$d.OlderURL}}" class="btn-secondary gap-1 py-1.5">Older {{template "icon-chevron-right" "size-4"}}</a>{{end}}
     </span>
   </div>

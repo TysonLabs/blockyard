@@ -316,6 +316,15 @@ func (d *Docker) LogsSince(ctx context.Context, name string, since time.Time, fo
 	for {
 		if _, err := io.ReadFull(resp.Body, hdr); err != nil {
 			if errors.Is(err, io.EOF) {
+				// The log ended. A last line without a line end is still
+				// a line.
+				for i := range pending {
+					if len(pending[i]) > 0 {
+						if err := emit(pending[i]); err != nil {
+							return err
+						}
+					}
+				}
 				return nil
 			}
 			if ctx.Err() != nil {

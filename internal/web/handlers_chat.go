@@ -30,6 +30,7 @@ type chatView struct {
 	Filtered  bool
 	Paged     bool
 	OlderURL  string
+	FirstURL  string // the first page with the same filters
 	// Choices for the filter.
 	Servers []*store.Server
 	Players []string
@@ -116,14 +117,19 @@ func (s *Server) renderChat(w http.ResponseWriter, r *http.Request, status int, 
 		view.LoadError = true
 	}
 	view.Rows = rows
+	// Paging links keep the filters.
+	next := url.Values{}
+	for _, k := range []string{"server", "player", "kind", "q", "watch"} {
+		if v := q.Get(k); v != "" {
+			next.Set(k, v)
+		}
+	}
+	view.FirstURL = "/chat"
+	if len(next) > 0 {
+		view.FirstURL += "?" + next.Encode()
+	}
 	if more && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		next := url.Values{}
-		for _, k := range []string{"server", "player", "kind", "q", "watch"} {
-			if v := q.Get(k); v != "" {
-				next.Set(k, v)
-			}
-		}
 		next.Set("before", strconv.FormatInt(last.AtNs, 10)+"."+strconv.FormatInt(last.ID, 10))
 		view.OlderURL = "/chat?" + next.Encode()
 	}
