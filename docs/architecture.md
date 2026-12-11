@@ -80,7 +80,8 @@ The database says what a person asked for: each server is `desired = running` or
 
 1. A request (start, stop, restart, delete) writes the wish in one transaction with its
    limit checks and its audit row (`store.SetDesired` and friends), wakes the server's
-   worker, and returns. It never waits for Docker.
+   worker, and returns. It never waits for Docker. The one exception is a parent's purge of a deleted
+   server, which removes the volume before it answers.
 2. One worker per server (`servers.Manager`) reads the server fresh and converges: it
    pulls the image, replaces and starts the container, or stops and removes it. A request
    that arrives while it works makes it go round again, so the last wish wins. After a long

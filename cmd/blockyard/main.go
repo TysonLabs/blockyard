@@ -130,10 +130,10 @@ func serve(args []string) error {
 		return err
 	}
 	defer mgr.Close()
-	if err := rt.Ping(ctx); err != nil {
+	if !mgr.RuntimeUp(ctx) {
 		// Not fatal: accounts and the audit log work without Docker, and
 		// the pages say that Docker is not answering.
-		log.Warn("docker is not answering; servers cannot start until it does", "socket", *dockerSock, "error", err)
+		log.Warn("docker is not answering; servers cannot start until it does", "socket", *dockerSock)
 	}
 	// Make containers match the database: start what should run, stop what
 	// should not.

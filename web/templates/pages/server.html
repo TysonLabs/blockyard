@@ -28,6 +28,13 @@
       <button type="submit" class="btn-secondary">{{template "icon-stop" "size-4"}} Stop</button>
     </form>
     {{else}}
+    {{if eq $d.St.Code "problem"}}
+    {{/* A stop that did not work: let the person ask again. */}}
+    <form method="post" action="/servers/{{$s.ID}}/stop">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">{{template "icon-stop" "size-4"}} Stop again</button>
+    </form>
+    {{end}}
     <form method="post" action="/servers/{{$s.ID}}/start">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="btn-primary">{{template "icon-play" "size-4"}} Start</button>

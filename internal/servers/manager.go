@@ -149,9 +149,14 @@ func (m *Manager) Spec(sv *store.Server, set store.Settings) runtime.Spec {
 		"OPS=" + strings.Join(sv.Operators, ","),
 		fmt.Sprintf("STOP_DURATION=%d", stopDuration),
 	}
-	if sv.MOTD != "" {
-		env = append(env, "MOTD="+sv.MOTD)
+	// Always send a message: the image leaves the old one in the server's
+	// own file when the variable is absent, so a cleared field would keep
+	// showing the old text.
+	motd := sv.MOTD
+	if motd == "" {
+		motd = defaultMOTD
 	}
+	env = append(env, "MOTD="+motd)
 	name := m.ContainerName(sv.ID)
 	return runtime.Spec{
 		Name:  name,
@@ -537,6 +542,9 @@ func (m *Manager) Logs(ctx context.Context, id int64, tail int) ([]string, error
 
 // ansiRE matches a terminal escape sequence: colour codes and the like.
 var ansiRE = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\\\-_]")
+
+// defaultMOTD is Minecraft's own message for the server list.
+const defaultMOTD = "A Minecraft Server"
 
 // maxLogLine caps one shown log line, in bytes.
 const maxLogLine = 2000
