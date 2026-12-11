@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -373,6 +374,110 @@ func TestStart_EULAWithdrawalDuringPullPreventsRun(t *testing.T) {
 	}
 	if got := f.status(sv.ID); got.Code != StatusProblem || got.Text != msgNoEULA {
 		t.Fatalf("status after EULA withdrawal = %+v", got)
+	}
+}
+
+// A restart that cannot pull the image leaves the old container running.
+// The page must say that the restart did not work.
+func TestRestartThatFails_IsShownWhileTheOldServerRuns(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	name := f.mgr.ContainerName(sv.ID)
+	f.rt.SetHealth(name, "healthy")
+
+	// The parent names an image that cannot be pulled; the kid restarts.
+	set, _ := f.st.Settings(ctx)
+	set.Image = "example/does-not-exist:1"
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	f.rt.Set(func(r *runtime.Fake) { r.PullErr = errors.New("manifest unknown") })
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, running, _ := f.rt.Container(name); !running {
+		t.Fatal("a failed restart stopped the old server")
+	}
+	got := f.status(sv.ID)
+	if got.Code != StatusRunning || !strings.Contains(got.Text, "did not work") || !strings.Contains(got.Text, msgNoImage) {
+		t.Fatalf("status after a failed restart = %+v", got)
+	}
+
+	// The next good restart clears it and uses the new image.
+	f.rt.Set(func(r *runtime.Fake) { r.PullErr = nil })
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	f.rt.SetHealth(name, "healthy")
+	spec, _, _ := f.rt.Container(name)
+	if got := f.status(sv.ID); got.Code != StatusRunning || got.Text != "" || spec.Image != "example/does-not-exist:1" {
+		t.Fatalf("after a good restart: status %+v image %q", got, spec.Image)
+	}
+}
+
+// firstPullHeld holds only the first image pull, so a test can change
+// something while it is in flight.
+type firstPullHeld struct {
+	*runtime.Fake
+	once    sync.Once
+	started chan struct{}
+	release chan struct{}
+}
+
+func (r *firstPullHeld) EnsureImage(ctx context.Context, image string) error {
+	first := false
+	r.once.Do(func() { first = true })
+	if first {
+		close(r.started)
+		select {
+		case <-r.release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return r.Fake.EnsureImage(ctx, image)
+}
+
+// The image changes while a restart pulls the old one. The restart must
+// still replace the container, with the new image.
+func TestRestart_ImageChangedDuringPullStillReplaces(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	name := f.mgr.ContainerName(sv.ID)
+	rt := &firstPullHeld{Fake: f.rt, started: make(chan struct{}), release: make(chan struct{})}
+	f.mgr.rt = rt
+
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-rt.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("image pull did not start")
+	}
+	set, _ := f.st.Settings(ctx)
+	set.Image = "example/other:2"
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	close(rt.release)
+	f.settle()
+
+	spec, running, _ := f.rt.Container(name)
+	if !running || spec.Image != "example/other:2" {
+		t.Fatalf("after the restart: running %v, image %q", running, spec.Image)
 	}
 }
 

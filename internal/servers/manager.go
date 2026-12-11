@@ -325,8 +325,11 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		return msgNoEULA
 	}
 	if latest.Image != set.Image {
+		// Keep a restart a restart: the next round would otherwise see a
+		// running container and leave it as it is.
 		m.mu.Lock()
 		w.again = true
+		w.restart = w.restart || restart
 		m.mu.Unlock()
 		return ""
 	}
@@ -503,6 +506,10 @@ func (m *Manager) Status(ctx context.Context, sv *store.Server) Status {
 		return Status{Code: StatusStarting, Busy: true, Text: "Minecraft is loading. A new world takes a minute or two."}
 	case st.Running && st.Health == "unhealthy":
 		return Status{Code: StatusProblem, Text: "The server runs but does not answer. Look at the log below, or restart it."}
+	case st.Running && lastErr != "":
+		// A restart that failed before it replaced the container leaves
+		// the old one running, without the changes. Do not hide that.
+		return Status{Code: StatusRunning, Text: "The last restart did not work, so the server still runs as it was. " + lastErr}
 	case st.Running:
 		return Status{Code: StatusRunning}
 	case lastErr != "":
