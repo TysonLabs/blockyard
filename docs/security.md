@@ -93,6 +93,9 @@ Blockyard is made for one house. The design assumes:
 ## What is not protected
 
 - **No TLS.** See above. Put a TLS proxy in front and pass `-cookie-secure` if you need it.
+  The proxy must pass the original `Host` header, or every form is refused as cross-site.
+  Behind a proxy Blockyard sees one address for everyone, so the per-address sign-in limits
+  apply to the whole house: five wrong guesses at an account lock it for every device.
 - **Parents are equal.** Any parent can set another parent's password.
 - **A parent's password is the whole defence** for parent pages. Use one the kid does not
   know and cannot see typed.

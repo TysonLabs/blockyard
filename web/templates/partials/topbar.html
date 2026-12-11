@@ -37,7 +37,7 @@
       </button>
 
       <div class="relative" x-data="{ open: false }" @keydown.escape.window="open = false">
-        <button type="button" @click="open = !open" :aria-expanded="open" aria-haspopup="true"
+        <button type="button" @click="open = !open" :aria-expanded="open" aria-haspopup="true" aria-label="Account menu"
           class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600">
           <span class="flex size-6 flex-none items-center justify-center rounded-full text-[10px] font-bold" aria-hidden="true"
             data-name="{{.User.DisplayName}}" x-data="{ av: window.Blockyard.identityAvatar($el.dataset.name) }" :class="av.classes" x-text="av.initials"></span>

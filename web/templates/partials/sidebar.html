@@ -11,8 +11,8 @@
 <div x-cloak x-show="mobileSidebarOpen" x-transition.opacity class="fixed inset-0 z-50 bg-slate-900/60 lg:hidden" @click="mobileSidebarOpen = false" aria-hidden="true"></div>
 
 <nav id="app-sidebar" aria-label="Main"
-  class="fixed top-0 bottom-0 left-0 z-50 flex w-72 -translate-x-full flex-col border-e border-slate-200 bg-white transition-[translate,width] duration-300 lg:translate-x-0 lg:mini:w-18 dark:border-slate-800 dark:bg-slate-900"
-  :class="{ '-translate-x-full': !mobileSidebarOpen }">
+  class="fixed top-0 bottom-0 left-0 z-50 flex w-72 -translate-x-full flex-col max-lg:invisible border-e border-slate-200 bg-white transition-[translate,width,visibility] duration-300 lg:translate-x-0 lg:mini:w-18 dark:border-slate-800 dark:bg-slate-900"
+  :class="{ '-translate-x-full': !mobileSidebarOpen, 'max-lg:invisible': !mobileSidebarOpen }">
 
   <!-- Brand -->
   <div class="flex h-16 flex-none items-center justify-between gap-2 border-b border-slate-100 px-5 lg:mini:justify-center lg:mini:px-0 dark:border-slate-800">

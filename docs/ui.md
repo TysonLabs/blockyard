@@ -31,7 +31,8 @@ for actions. They are defined once in the `@theme` block of `tools/css/input.css
 `layouts/app.html` is the signed-in shell: a fixed sidebar (`w-72`, collapsing to a `w-18`
 icon rail at desktop widths) and a fixed top bar (`h-16`) with the rail toggle, a breadcrumb
 (`Blockyard › page title`), the theme toggle and the account menu. On a phone the sidebar is
-a slide-over. `layouts/auth.html` is the centred card for sign-in and setup.
+a slide-over; while it is closed it is `invisible`, so the keyboard cannot reach its links.
+`layouts/auth.html` is the centred card for sign-in and setup.
 
 A page supplies only `{{define "content"}}`. The handler sets `Title` and `ActiveNav`.
 
