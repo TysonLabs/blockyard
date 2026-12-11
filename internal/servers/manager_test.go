@@ -838,3 +838,37 @@ func TestStart_MissingAddonFileIsAProblem(t *testing.T) {
 		t.Fatalf("container: ok %v running %v files %+v", ok, running, spec.Files)
 	}
 }
+
+// A restart that cannot work, because a library file is gone, leaves the
+// running server as it is.
+func TestRestart_MissingAddonFileKeepsTheRunningServer(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	dir := t.TempDir()
+	f.mgr.SetAddonDir(dir)
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	req, err := f.st.RequestAddon(ctx, f.kid, store.NewAddonRequest{AddonFile: store.AddonFile{ProjectID: "Vebnzrzj", VersionID: "ver00001",
+		Title: "LuckPerms", Loader: store.LoaderPaper, Filename: "LuckPerms.jar", SHA512: strings.Repeat("ab", 64), Size: 5},
+		URL: "https://cdn.modrinth.com/x.jar", Reason: "ranks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := f.st.ApproveAddonRequest(ctx, store.Actor{Name: "parent"}, req.ID, req.SHA512, req.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.AddServerAddon(ctx, f.kid, sv.ID, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if _, running, ok := f.rt.Container(f.mgr.ContainerName(sv.ID)); !ok || !running {
+		t.Fatalf("the running server was removed for a restart that could not work: exists %v, running %v", ok, running)
+	}
+}

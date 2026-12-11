@@ -414,6 +414,19 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		return ""
 	}
 	set = latest
+	// Read the add-ons and check their files before anything is stopped: a
+	// restart that cannot work must leave the running server as it is.
+	addons, err := m.store.ServerAddons(m.ctx, id)
+	if err != nil {
+		m.log.Error("server add-ons read failed", "server_id", id, "error", err)
+		return msgNoStart
+	}
+	for _, a := range addons {
+		if _, err := os.Stat(filepath.Join(m.addonDir, a.SHA512+".jar")); err != nil {
+			m.log.Error("add-on file is missing", "server_id", id, "addon_id", a.ID, "error", err)
+			return msgNoAddon
+		}
+	}
 	// A container that still runs is stopped the slow way first, so
 	// Minecraft saves the world. Run would replace it by force.
 	m.setPhase(w, StatusStopping)
@@ -427,17 +440,6 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
 	defer cancel()
-	addons, err := m.store.ServerAddons(m.ctx, id)
-	if err != nil {
-		m.log.Error("server add-ons read failed", "server_id", id, "error", err)
-		return msgNoStart
-	}
-	for _, a := range addons {
-		if _, err := os.Stat(filepath.Join(m.addonDir, a.SHA512+".jar")); err != nil {
-			m.log.Error("add-on file is missing", "server_id", id, "addon_id", a.ID, "error", err)
-			return msgNoAddon
-		}
-	}
 	if err := m.rt.Run(rctx, m.Spec(sv, set, addons)); err != nil {
 		m.log.Error("server start failed", "server_id", id, "error", err)
 		if errors.Is(err, runtime.ErrUnavailable) {

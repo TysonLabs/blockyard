@@ -460,6 +460,12 @@ func (s *Store) AddServerAddon(ctx context.Context, actor Actor, serverID, addon
 			return ErrWrongLoader
 		}
 		var n int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM server_addons WHERE server_id = ? AND addon_id = ?", serverID, addonID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil // already on the server
+		}
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM server_addons WHERE server_id = ?", serverID).Scan(&n); err != nil {
 			return err
 		}
@@ -493,10 +499,11 @@ func (s *Store) RemoveServerAddon(ctx context.Context, actor Actor, serverID, ad
 		if gone, err := res.RowsAffected(); err != nil || gone == 0 {
 			return err
 		}
-		title := "#" + itoa(addonID)
-		if a, err := scanAddon(tx.QueryRowContext(ctx, "SELECT "+addonCols+" FROM addons WHERE id = ?", addonID)); err == nil {
-			title = a.Title + " " + a.VersionNumber
+		a, err := scanAddon(tx.QueryRowContext(ctx, "SELECT "+addonCols+" FROM addons WHERE id = ?", addonID))
+		if err != nil {
+			return err
 		}
+		title := a.Title + " " + a.VersionNumber
 		return audit(ctx, tx, s.nowMillis(), actor, "server.addon_remove", auditTarget(sv.ID, sv.Name), title)
 	})
 }
