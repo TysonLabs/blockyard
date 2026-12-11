@@ -445,6 +445,38 @@ func (r *firstPullHeld) EnsureImage(ctx context.Context, image string) error {
 	return r.Fake.EnsureImage(ctx, image)
 }
 
+// A restart stops Minecraft with its grace period before the container is
+// replaced. A forced replace would lose what was not saved yet.
+func TestRestart_StopsGracefullyBeforeReplacing(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	name := f.mgr.ContainerName(sv.ID)
+	f.rt.Set(func(r *runtime.Fake) { r.Calls = nil })
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	var calls []string
+	f.rt.Set(func(r *runtime.Fake) { calls = append(calls, r.Calls...) })
+	stop, run := -1, -1
+	for i, c := range calls {
+		if c == "stop "+name && stop < 0 {
+			stop = i
+		}
+		if c == "run "+name {
+			run = i
+		}
+	}
+	if stop < 0 || run < 0 || stop > run {
+		t.Fatalf("restart calls = %v, want a stop before the run", calls)
+	}
+}
+
 // The image changes while a restart pulls the old one. The restart must
 // still replace the container, with the new image.
 func TestRestart_ImageChangedDuringPullStillReplaces(t *testing.T) {

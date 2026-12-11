@@ -339,6 +339,19 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		return ""
 	}
 	set = latest
+	// A container that still runs is stopped the slow way first, so
+	// Minecraft saves the world. Run would replace it by force.
+	m.setPhase(w, StatusStopping)
+	hctx, hcancel := context.WithTimeout(m.ctx, stopTimeout)
+	err = m.rt.Stop(hctx, name, StopGrace)
+	hcancel()
+	if err != nil {
+		m.log.Error("server stop before a start failed", "server_id", id, "error", err)
+		if errors.Is(err, runtime.ErrUnavailable) {
+			return msgNoRuntime
+		}
+		return msgNoStop
+	}
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
 	defer cancel()

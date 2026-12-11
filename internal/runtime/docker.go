@@ -205,6 +205,8 @@ func (d *Docker) Run(ctx context.Context, spec Spec) error {
 	host := map[string]any{
 		"PortBindings":  bindings,
 		"RestartPolicy": map[string]any{"Name": "unless-stopped"},
+		// Without a cap a server's console log grows until the disk is full.
+		"LogConfig": map[string]any{"Type": "json-file", "Config": map[string]string{"max-size": "20m", "max-file": "3"}},
 	}
 	if spec.MemoryBytes > 0 {
 		host["Memory"] = spec.MemoryBytes
