@@ -49,7 +49,8 @@ or the repository on the host.
 | `blockyard-host status` | Version, service state, health |
 | `blockyard-host uninstall` | Stops and removes the service. The data, the log and the worlds stay |
 
-After the install, the script is at `~/Library/Application Support/Blockyard/bin/blockyard-host`.
+After the install, the script is at `~/Library/Application Support/Blockyard/bin/blockyard-host`. Run the
+later commands from there, with the full path in quotes (it contains a space).
 
 | What | Where |
 |---|---|
@@ -80,7 +81,7 @@ Notes:
 2. Tag the commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The **Release** workflow runs the tests, builds macOS and Linux programs for arm64 and
    amd64, and publishes them with `SHA256SUMS`. It refuses a tag that is not on `main`.
-4. On the host: `blockyard-host update`.
+4. On the host: `"$HOME/Library/Application Support/Blockyard/bin/blockyard-host" update`.
 
 ## First-run setup
 
