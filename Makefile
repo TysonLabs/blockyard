@@ -8,6 +8,7 @@ vet:
 	go vet ./...
 
 test:
+	sh deploy/macos/blockyard-host_test.sh
 	go test -race ./...
 
 build:

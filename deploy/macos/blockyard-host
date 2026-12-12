@@ -45,17 +45,28 @@ asset() {
 	esac
 }
 
-# port prints the port the installed service listens on.
-port() {
+# listen_addr prints the address the installed service listens on.
+listen_addr() {
 	a="$ADDR"
 	if [ -f "$PLIST" ]; then
 		a="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:3' "$PLIST" 2>/dev/null || echo "$ADDR")"
 	fi
+	echo "$a"
+}
+
+# port prints the port the installed service listens on.
+port() {
+	a="$(listen_addr)"
 	echo "${a##*:}"
 }
 
 healthy() {
-	curl -fsS --max-time 3 "http://127.0.0.1:$(port)/healthz" >/dev/null 2>&1
+	a="$(listen_addr)"
+	host="${a%:*}"
+	case "$host" in
+	"" | 0.0.0.0) host="127.0.0.1" ;;
+	esac
+	curl -fsS --noproxy '*' --max-time 3 "http://$host:${a##*:}/healthz" >/dev/null 2>&1
 }
 
 wait_healthy() {
@@ -116,6 +127,8 @@ write_plist() {
 	<integer>10</integer>
 	<key>ProcessType</key>
 	<string>Background</string>
+	<key>Umask</key>
+	<integer>63</integer>
 	<key>StandardOutPath</key>
 	<string>$LOG</string>
 	<key>StandardErrorPath</key>
@@ -158,8 +171,7 @@ cmd_update() {
 	old="$("$BIN" version)"
 	cp -p "$BIN" "$BIN.previous"
 	mv "$new" "$BIN"
-	restart
-	if wait_healthy; then
+	if restart && wait_healthy; then
 		echo "Blockyard: $old -> $("$BIN" version)"
 		return 0
 	fi
@@ -167,11 +179,10 @@ cmd_update() {
 	# refuses a newer database. Going back then needs a restore of the data
 	# directory. Say which of the two happened.
 	mv "$BIN.previous" "$BIN"
-	restart
-	if wait_healthy; then
+	if restart && wait_healthy; then
 		die "the new release did not start; Blockyard $old runs again. Read $LOG"
 	fi
-	die "the new release did not start, and $old does not start any more. Read $LOG"
+	die "the new release did not start; the $old binary was restored, but no healthy service could be confirmed. Read $LOG"
 }
 
 cmd_status() {
