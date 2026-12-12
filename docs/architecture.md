@@ -18,6 +18,7 @@ There is no separate front-end build at run time and no external service.
 | `internal/modrinth` | Client for the public Modrinth catalogue: search, versions, and a download that keeps a file only when its size and SHA-512 match |
 | `internal/web` | HTTP server: routes, the guard, handlers, rendering, static files |
 | `web` (package `webassets`) | Embeds `web/templates` and `web/static` into the binary |
+| `deploy/macos` | `blockyard-host`: installs a released build as a launchd service on a Mac and updates it. Not part of the binary |
 | `tools/css` | Node toolchain that compiles the CSS and vendors Alpine, Inter and the icons. Build time only |
 
 `internal/web` depends on `internal/store`, `internal/auth`, `internal/servers` and

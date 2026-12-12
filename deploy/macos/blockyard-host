@@ -1,0 +1,200 @@
+#!/bin/sh
+# Install, update and remove Blockyard on a Mac, as a launchd service of
+# the signed-in user. See docs/operations.md, "Run as a service on a Mac".
+#
+#   blockyard-host install     download the newest release and start the service
+#   blockyard-host update      move to the newest release; go back if it does not start
+#   blockyard-host status      version, service state, health
+#   blockyard-host uninstall   stop and remove the service; data and worlds stay
+#
+# BLOCKYARD_ADDR sets the listen address at install time (default :8080).
+set -eu
+
+REPO="TysonLabs/blockyard"
+LABEL="io.github.tysonlabs.blockyard"
+BASE="$HOME/Library/Application Support/Blockyard"
+BIN="$BASE/bin/blockyard"
+DATA="$BASE/data"
+LOGDIR="$HOME/Library/Logs/Blockyard"
+LOG="$LOGDIR/blockyard.log"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
+ADDR="${BLOCKYARD_ADDR:-:8080}"
+TMP=""
+
+die() {
+	echo "blockyard-host: $*" >&2
+	exit 1
+}
+
+cleanup() {
+	if [ -n "$TMP" ] && [ -d "$TMP" ]; then
+		rm -rf "$TMP"
+	fi
+}
+trap cleanup EXIT
+
+[ "$(uname -s)" = "Darwin" ] || die "this script is for macOS"
+[ "$(id -u)" != "0" ] || die "run it as the user who owns Blockyard, not as root"
+
+asset() {
+	case "$(uname -m)" in
+	arm64) echo "blockyard-darwin-arm64" ;;
+	x86_64) echo "blockyard-darwin-amd64" ;;
+	*) die "no build for $(uname -m)" ;;
+	esac
+}
+
+# port prints the port the installed service listens on.
+port() {
+	a="$ADDR"
+	if [ -f "$PLIST" ]; then
+		a="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:3' "$PLIST" 2>/dev/null || echo "$ADDR")"
+	fi
+	echo "${a##*:}"
+}
+
+healthy() {
+	curl -fsS --max-time 3 "http://127.0.0.1:$(port)/healthz" >/dev/null 2>&1
+}
+
+wait_healthy() {
+	n=0
+	while [ "$n" -lt 30 ]; do
+		if healthy; then return 0; fi
+		n=$((n + 1))
+		sleep 1
+	done
+	return 1
+}
+
+# fetch downloads the newest release's binary into $TMP and checks it
+# against the release's checksum file. The checksum guards against a
+# damaged or partial download. It does not prove who made the release: that
+# rests on the GitHub repository.
+fetch() {
+	TMP="$(mktemp -d "$BASE/download.XXXXXX")"
+	name="$(asset)"
+	url="https://github.com/$REPO/releases/latest/download"
+	curl -fsSL --proto '=https' --tlsv1.2 --max-time 300 -o "$TMP/$name" "$url/$name" || die "download failed"
+	curl -fsSL --proto '=https' --tlsv1.2 --max-time 60 -o "$TMP/SHA256SUMS" "$url/SHA256SUMS" || die "download of the checksums failed"
+	want="$(awk -v n="$name" '$2 == n { print $1 }' "$TMP/SHA256SUMS")"
+	got="$(shasum -a 256 "$TMP/$name" | awk '{ print $1 }')"
+	[ -n "$want" ] || die "the checksum file does not name $name"
+	[ "$want" = "$got" ] || die "checksum mismatch: nothing was changed"
+	chmod 755 "$TMP/$name"
+	"$TMP/$name" version >/dev/null || die "the downloaded file does not run on this Mac"
+}
+
+restart() {
+	launchctl kickstart -k "$DOMAIN/$LABEL" >/dev/null
+}
+
+write_plist() {
+	mkdir -p "$(dirname "$PLIST")"
+	cat >"$PLIST" <<PLIST_END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$LABEL</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>$BIN</string>
+		<string>serve</string>
+		<string>-addr</string>
+		<string>$ADDR</string>
+		<string>-data</string>
+		<string>$DATA</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardOutPath</key>
+	<string>$LOG</string>
+	<key>StandardErrorPath</key>
+	<string>$LOG</string>
+</dict>
+</plist>
+PLIST_END
+	chmod 600 "$PLIST"
+}
+
+cmd_install() {
+	case "$ADDR" in
+	"" | *[!0-9A-Za-z.:-]*) die "BLOCKYARD_ADDR is not a listen address" ;;
+	esac
+	[ ! -f "$PLIST" ] || die "already installed; use: blockyard-host update"
+	umask 077
+	mkdir -p "$BASE/bin" "$DATA" "$LOGDIR"
+	chmod 700 "$BASE" "$DATA" "$LOGDIR"
+	fetch
+	mv "$TMP/$(asset)" "$BIN"
+	cp "$0" "$BASE/bin/blockyard-host"
+	chmod 755 "$BASE/bin/blockyard-host"
+	write_plist
+	launchctl bootstrap "$DOMAIN" "$PLIST"
+	wait_healthy || die "the service did not answer; read $LOG"
+	echo "Blockyard $("$BIN" version) runs on port $(port)."
+	echo "A new install prints its setup code in: $LOG"
+	echo "Later: \"$BASE/bin/blockyard-host\" update"
+}
+
+cmd_update() {
+	[ -f "$PLIST" ] && [ -x "$BIN" ] || die "not installed; use: blockyard-host install"
+	umask 077
+	fetch
+	new="$TMP/$(asset)"
+	if cmp -s "$new" "$BIN"; then
+		echo "Blockyard $("$BIN" version) is the newest release."
+		return 0
+	fi
+	old="$("$BIN" version)"
+	cp -p "$BIN" "$BIN.previous"
+	mv "$new" "$BIN"
+	restart
+	if wait_healthy; then
+		echo "Blockyard: $old -> $("$BIN" version)"
+		return 0
+	fi
+	# A newer Blockyard may have changed the database, and an older one
+	# refuses a newer database. Going back then needs a restore of the data
+	# directory. Say which of the two happened.
+	mv "$BIN.previous" "$BIN"
+	restart
+	if wait_healthy; then
+		die "the new release did not start; Blockyard $old runs again. Read $LOG"
+	fi
+	die "the new release did not start, and $old does not start any more. Read $LOG"
+}
+
+cmd_status() {
+	if [ -x "$BIN" ]; then echo "version: $("$BIN" version)"; else echo "version: not installed"; fi
+	if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then echo "service: loaded"; else echo "service: not loaded"; fi
+	if healthy; then echo "health:  ok (port $(port))"; else echo "health:  no answer on port $(port)"; fi
+	echo "data:    $DATA"
+	echo "log:     $LOG"
+}
+
+cmd_uninstall() {
+	launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+	rm -f "$PLIST" "$BIN" "$BIN.previous" "$BASE/bin/blockyard-host"
+	echo "The service is removed. The data ($DATA), the log and the Docker volumes with the worlds stay."
+}
+
+case "${1:-}" in
+install) cmd_install ;;
+update) cmd_update ;;
+status) cmd_status ;;
+uninstall) cmd_uninstall ;;
+*)
+	sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+	exit 2
+	;;
+esac

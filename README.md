@@ -56,6 +56,9 @@ code, and create the first parent account. Then:
 2. Add an account for your kid on **People**.
 3. Your kid signs in and makes the first server.
 
+On a Mac you can skip the build: `deploy/macos/blockyard-host install` downloads a
+released build and runs it as a service. See [docs/operations.md](docs/operations.md).
+
 Locked out? On the host: `./bin/blockyard passwd <username>`.
 
 ## Keep it on your home network
