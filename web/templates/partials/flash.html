@@ -1,0 +1,19 @@
+{{define "flash"}}
+{{with .Flash}}
+{{if eq .Kind "success"}}
+<div role="status" data-flash-dismiss class="banner-success flex items-center gap-2">{{template "icon-check" "size-4 flex-none"}} {{.Text}}</div>
+{{else}}
+<div role="alert" class="banner-error">{{.Text}}</div>
+{{end}}
+{{end}}
+{{end}}
+
+{{/* form-error: the refusal for the form that was just posted. */}}
+{{define "form-error"}}
+{{if .}}<div role="alert" class="banner-error">{{.}}</div>{{end}}
+{{end}}
+
+{{/* load-error: a list whose read failed. Never shown as "nothing here". */}}
+{{define "load-error"}}
+<div role="alert" class="banner-error flex items-center gap-2">{{template "icon-exclamation-triangle" "size-4 flex-none"}} {{.}}</div>
+{{end}}

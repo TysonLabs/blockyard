@@ -1,0 +1,140 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$s := $d.S}}
+{{$running := eq $s.Desired "running"}}
+{{if $d.St.Busy}}<div hidden data-refresh="4"></div>{{end}}
+
+<nav aria-label="Breadcrumb" class="text-sm text-slate-600 dark:text-slate-400">
+  <a href="/" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Servers</a>
+  <span aria-hidden="true">/</span> {{$s.Name}}
+</nav>
+
+<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+  <div>
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{$s.Name}}</h1>
+    <div class="mt-1 flex flex-wrap items-center gap-2">
+      <span class="{{pill $d.St.Code}}">{{statusLabel $d.St.Code}}</span>
+      <span class="text-sm text-slate-600 dark:text-slate-400">{{$s.Kind.Label}} {{$s.Version}}</span>
+    </div>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    {{if $running}}
+    <form method="post" action="/servers/{{$s.ID}}/restart" data-confirm data-confirm-ok="Restart?">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">{{template "icon-arrow-path" "size-4"}} Restart</button>
+    </form>
+    <form method="post" action="/servers/{{$s.ID}}/stop" data-confirm data-confirm-ok="Stop?">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">{{template "icon-stop" "size-4"}} Stop</button>
+    </form>
+    {{else}}
+    {{if eq $d.St.Code "problem"}}
+    {{/* A stop that did not work: let the person ask again. */}}
+    <form method="post" action="/servers/{{$s.ID}}/stop">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">{{template "icon-stop" "size-4"}} Stop again</button>
+    </form>
+    {{end}}
+    <form method="post" action="/servers/{{$s.ID}}/start">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-primary">{{template "icon-play" "size-4"}} Start</button>
+    </form>
+    {{end}}
+    <a href="/servers/{{$s.ID}}/edit" class="btn-secondary">{{template "icon-pencil-square" "size-4"}} Change</a>
+  </div>
+</div>
+
+{{template "form-error" .Error}}
+{{if $d.St.Text}}
+{{if or (eq $d.St.Code "problem") (eq $d.St.Code "unknown")}}
+{{template "load-error" $d.St.Text}}
+{{else}}
+<div role="status" class="banner-notice">{{$d.St.Text}}</div>
+{{end}}
+{{end}}
+
+<div class="card p-5">
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 text-sm lg:grid-cols-4">
+    <div>
+      <dt class="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">{{if $d.Address}}Address for friends{{else}}Port{{end}}</dt>
+      <dd class="mt-1 font-mono text-slate-900 dark:text-white">{{if $d.Address}}{{$d.Address}}{{else}}{{$s.Port}}{{end}}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">Memory</dt>
+      <dd class="mt-1 text-slate-900 dark:text-white">{{gb $s.MemoryMB}}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">Game</dt>
+      <dd class="mt-1 text-slate-900 capitalize dark:text-white">{{$s.Mode}}, {{$s.Difficulty}}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">Players who may join</dt>
+      <dd class="mt-1 text-slate-900 dark:text-white">{{len $s.AllowList}} of at most {{$s.MaxPlayers}} at once{{if not $s.AllowList}} <span class="{{pill "problem"}}">Nobody can join</span>{{end}}</dd>
+    </div>
+  </dl>
+  {{if $s.AllowList}}
+  <p class="mt-4 border-t border-slate-100 pt-4 font-mono text-sm break-words text-slate-600 dark:border-slate-800 dark:text-slate-400">{{range $i, $n := $s.AllowList}}{{if $i}}, {{end}}{{$n}}{{end}}</p>
+  {{end}}
+  <p class="mt-4 border-t border-slate-100 pt-4 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">Chat on this server is recorded. A parent can read it.{{if not $s.Kind.FullChat}} Private messages are not recorded on a {{$s.Kind.Label}} server.{{end}}</p>
+</div>
+
+{{if $d.Loader}}
+<div class="card space-y-4 p-5">
+  <div>
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Add-ons</h2>
+    <p class="field-help">{{if eq (print $d.Loader) "fabric"}}Mods{{else}}Plugins{{end}} from the family library. A change is used from the next start of the server. <a href="/addons" class="font-semibold text-emerald-700 underline dark:text-emerald-400">Open the library</a></p>
+  </div>
+  {{if $d.Addons}}
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+    {{range $d.Addons}}
+    <li class="flex items-center justify-between gap-3 py-2 text-sm">
+      <span><span class="font-medium text-slate-900 dark:text-white">{{.Title}}</span> <span class="text-slate-500 dark:text-slate-400">{{.VersionNumber}}</span></span>
+      <form method="post" action="/servers/{{$s.ID}}/addons/{{.ID}}/remove">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <button type="submit" class="btn-secondary btn-sm">Remove</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="text-sm text-slate-500 dark:text-slate-400">This server uses no add-ons.</p>
+  {{end}}
+  {{if $d.Choices}}
+  <form method="post" action="/servers/{{$s.ID}}/addons" class="flex flex-wrap items-end gap-2">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="grow">
+      <label for="addon_id" class="field-label">Add from the library</label>
+      <select id="addon_id" name="addon_id" class="field" required>
+        {{range $d.Choices}}<option value="{{.ID}}">{{.Title}} {{.VersionNumber}}{{with mcversions .GameVersions}} (Minecraft {{.}}){{end}}</option>{{end}}
+      </select>
+    </div>
+    <button type="submit" class="btn-secondary">Add</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
+<div class="card overflow-hidden">
+  <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Server log</h2>
+    <a href="/servers/{{$s.ID}}" class="btn-secondary btn-sm">{{template "icon-arrow-path" "size-4"}} Reload</a>
+  </div>
+  {{if $d.LogError}}
+  <div class="p-5">{{template "load-error" "The log is unavailable right now."}}</div>
+  {{else if $d.Logs}}
+  <pre class="max-h-[32rem] overflow-auto bg-slate-950 p-4 font-mono text-xs leading-5 break-all whitespace-pre-wrap text-slate-200" tabindex="0" data-scroll-end aria-label="Newest lines of the server log">{{range $d.Logs}}{{.}}
+{{end}}</pre>
+  {{else}}
+  <p class="px-5 py-8 text-center text-sm text-slate-500 dark:text-slate-400">No log lines. A stopped server has no log here.</p>
+  {{end}}
+</div>
+
+<div class="max-w-2xl rounded-xl border border-rose-200 bg-white p-5 dark:border-rose-900 dark:bg-slate-900">
+  <h2 class="mb-1 text-sm font-semibold text-rose-600 dark:text-rose-400">Danger zone</h2>
+  <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">Deleting stops the server and removes it from this list. Its world is kept: a parent can restore the server or delete the world for good.</p>
+  <form method="post" action="/servers/{{$s.ID}}/delete" data-confirm data-confirm-ok="Delete?">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn-danger btn-sm">{{template "icon-trash" "size-4"}} Delete server</button>
+  </form>
+</div>
+{{end}}

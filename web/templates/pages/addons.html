@@ -1,0 +1,119 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$isParent := eq .User.Role "parent"}}
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Add-ons</h1>
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">The family library of plugins and mods. A server can use what is in it. {{if $isParent}}Only a parent puts something in.{{else}}To get something new in, ask a parent here.{{end}}</p>
+  </div>
+  <a href="/addons/find" class="btn-primary">{{template "icon-plus" "size-4"}} {{if $isParent}}Find an add-on{{else}}Ask for an add-on{{end}}</a>
+</div>
+
+{{template "form-error" .Error}}
+{{if $d.LoadError}}
+{{template "load-error" "The add-on library is unavailable right now."}}
+{{else}}
+
+{{if $d.Pending}}
+<div class="card overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Waiting for a parent</h2>
+  </div>
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+    {{range $d.Pending}}
+    <li class="space-y-3 p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900 dark:text-white">{{.Title}} <span class="font-normal text-slate-500 dark:text-slate-400">{{.VersionNumber}}</span> <span class="pill pill-neutral">{{.Loader.Noun}}</span></p>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{.Summary}}</p>
+        </div>
+        {{if $isParent}}
+        <div class="flex shrink-0 gap-2">
+          <form method="post" action="/library/requests/{{.ID}}/decline">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="btn-secondary">Decline</button>
+          </form>
+          <form method="post" action="/library/requests/{{.ID}}/approve">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="btn-primary">Approve</button>
+          </form>
+        </div>
+        {{end}}
+      </div>
+      <p class="text-sm text-slate-900 dark:text-white"><span class="font-medium">{{.RequestedName}}</span> asks: {{.Reason}}</p>
+      <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-slate-600 sm:grid-cols-4 dark:text-slate-400">
+        <div><dt class="font-semibold uppercase tracking-wider">Used by</dt><dd>{{.Downloads}} downloads</dd></div>
+        <div><dt class="font-semibold uppercase tracking-wider">Licence</dt><dd>{{if .License}}{{.License}}{{else}}not stated{{end}}</dd></div>
+        <div><dt class="font-semibold uppercase tracking-wider">File</dt><dd class="break-all">{{.Filename}} ({{filesize .Size}})</dd></div>
+        <div><dt class="font-semibold uppercase tracking-wider">Minecraft</dt><dd>{{with mcversions .GameVersions}}{{.}}{{else}}not stated{{end}}</dd></div>
+      </dl>
+      {{if $isParent}}
+      <p class="field-help">Read about it first: <span class="font-mono">modrinth.com/project/{{.ProjectID}}</span>. An add-on runs inside the server with full access to that server's world. Some add-ons add private chat channels or voice, which the chat archive cannot see.</p>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+</div>
+{{end}}
+
+<div class="card overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">In the library</h2>
+  </div>
+  {{if $d.Library}}
+  <div class="relative min-w-full overflow-x-auto">
+    <table class="min-w-full align-middle text-sm">
+      <thead>
+        <tr class="border-b-2 border-slate-100 dark:border-slate-800">
+          <th class="th">Add-on</th>
+          <th class="th">For</th>
+          <th class="th">Minecraft</th>
+          <th class="th">Approved by</th>
+          {{if $isParent}}<th class="th"><span class="sr-only">Actions</span></th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range $d.Library}}
+        <tr class="border-b border-slate-100 dark:border-slate-800">
+          <td class="td"><span class="font-medium text-slate-900 dark:text-white">{{.Title}}</span> <span class="text-slate-500 dark:text-slate-400">{{.VersionNumber}}</span></td>
+          <td class="td whitespace-nowrap">{{if eq (print .Loader) "fabric"}}Fabric servers{{else}}Paper servers{{end}}</td>
+          <td class="td text-slate-600 dark:text-slate-400">{{with mcversions .GameVersions}}{{.}}{{else}}not stated{{end}}</td>
+          <td class="td whitespace-nowrap text-slate-600 dark:text-slate-400">{{.ApprovedBy}}, {{datetime .CreatedAt}}</td>
+          {{if $isParent}}
+          <td class="td text-end">
+            <form method="post" action="/library/{{.ID}}/retire" data-confirm data-confirm-ok="Take out?">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <button type="submit" class="btn-secondary btn-sm">Take out</button>
+            </form>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="flex flex-col items-center gap-2 px-4 py-12 text-center">
+    {{template "icon-puzzle-piece" "size-10 text-slate-200 dark:text-slate-700"}}
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">The library is empty.</p>
+  </div>
+  {{end}}
+</div>
+
+{{if $d.Decided}}
+<div class="card overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Decided requests</h2>
+  </div>
+  <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+    {{range $d.Decided}}
+    <li class="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+      <span><span class="font-medium text-slate-900 dark:text-white">{{.Title}}</span> <span class="text-slate-500 dark:text-slate-400">{{.VersionNumber}}, asked by {{.RequestedName}}</span></span>
+      <span class="flex items-center gap-2 text-slate-600 dark:text-slate-400"><span class="pill {{if eq .Status "approved"}}pill-success{{else}}pill-neutral{{end}}">{{if eq .Status "approved"}}Approved{{else}}Declined{{end}}</span> {{.DecidedName}}, {{datetime .DecidedAt}}</span>
+    </li>
+    {{end}}
+  </ul>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,48 @@
+{{define "content"}}
+<nav aria-label="Breadcrumb" class="text-sm text-slate-600 dark:text-slate-400">
+  <a href="/people" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">People</a>
+  <span aria-hidden="true">/</span> New account
+</nav>
+
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">New account</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Give the username and password to the person. They can change the password after they sign in.</p>
+</div>
+
+<div class="card max-w-2xl p-5">
+  <form method="post" action="/people" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    {{template "form-error" .Error}}
+    <div>
+      <label for="display_name" class="field-label">Name</label>
+      <input id="display_name" name="display_name" type="text" value="{{.Data.DisplayName}}" class="field" maxlength="60" autocomplete="off" required autofocus>
+    </div>
+    <div>
+      <label for="username" class="field-label">Username</label>
+      <input id="username" name="username" type="text" value="{{.Data.Username}}" class="field" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <p class="field-help">3 to 32 characters: lowercase letters, digits, - and _.</p>
+    </div>
+    <div>
+      <label for="role" class="field-label">Role</label>
+      <select id="role" name="role" class="field">
+        <option value="manager" {{if eq .Data.Role "manager"}}selected{{end}}>Server manager</option>
+        <option value="parent" {{if eq .Data.Role "parent"}}selected{{end}}>Parent</option>
+      </select>
+      <p class="field-help">A server manager runs Minecraft servers inside the limits a parent sets. A parent also manages accounts and reads the audit log.</p>
+    </div>
+    <div>
+      <label for="password" class="field-label">Password</label>
+      <input id="password" name="password" type="password" class="field" autocomplete="new-password" minlength="10" required>
+      <p class="field-help">At least 10 characters.</p>
+    </div>
+    <div>
+      <label for="password_confirm" class="field-label">Password again</label>
+      <input id="password_confirm" name="password_confirm" type="password" class="field" autocomplete="new-password" minlength="10" required>
+    </div>
+    <div class="flex gap-2">
+      <button type="submit" class="btn-primary min-h-11 px-4">Create account</button>
+      <a href="/people" class="btn-secondary min-h-11 px-4">Cancel</a>
+    </div>
+  </form>
+</div>
+{{end}}

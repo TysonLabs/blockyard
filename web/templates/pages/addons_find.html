@@ -1,0 +1,51 @@
+{{define "content"}}
+{{$d := .Data}}
+<nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb"><a href="/addons" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Add-ons</a> / Find</nav>
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Find an add-on</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">This searches Modrinth, a public catalogue. Nothing is installed from here: you ask, and a parent decides.</p>
+</div>
+
+{{template "form-error" .Error}}
+<form method="get" action="/addons/find" class="card p-5">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
+    <div class="sm:col-span-2">
+      <label for="q" class="field-label">Search</label>
+      <input id="q" name="q" type="search" value="{{$d.Query}}" class="field" maxlength="100" autocomplete="off">
+    </div>
+    <div>
+      <label for="loader" class="field-label">For</label>
+      <select id="loader" name="loader" class="field">
+        <option value="paper" {{if eq $d.Loader "paper"}}selected{{end}}>Paper servers (plugins)</option>
+        <option value="fabric" {{if eq $d.Loader "fabric"}}selected{{end}}>Fabric servers (mods)</option>
+      </select>
+    </div>
+    <div>
+      <label for="version" class="field-label">Minecraft version</label>
+      <input id="version" name="version" type="text" value="{{$d.Version}}" class="field font-mono" maxlength="12" placeholder="any" autocomplete="off">
+    </div>
+  </div>
+  <div class="mt-4 flex justify-end"><button type="submit" class="btn-primary">Search</button></div>
+</form>
+
+{{if $d.Searched}}
+<div class="card overflow-hidden">
+  {{if $d.Hits}}
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+    {{range $d.Hits}}
+    <li class="flex flex-wrap items-start justify-between gap-3 p-5">
+      <div class="min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-white">{{.Title}}{{if .Author}} <span class="font-normal text-slate-500 dark:text-slate-400">by {{.Author}}</span>{{end}}</p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{.Description}}</p>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{.Downloads}} downloads{{if .License}}, licence {{.License}}{{end}}</p>
+      </div>
+      <a href="/addons/find/{{.ID}}?loader={{$d.Loader}}&version={{$d.Version}}" class="btn-secondary shrink-0">Choose a version</a>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="px-4 py-12 text-center text-sm font-medium text-slate-500 dark:text-slate-400">Nothing found.</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}

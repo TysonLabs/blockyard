@@ -1,0 +1,21 @@
+{{define "content"}}
+<nav aria-label="Breadcrumb" class="text-sm text-slate-600 dark:text-slate-400">
+  <a href="/" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Servers</a>
+  <span aria-hidden="true">/</span> New server
+</nav>
+
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">New server</h1>
+  <p class="text-sm font-medium text-slate-600 dark:text-slate-400">The server is made stopped. You start it on the next page. Blockyard picks its network port.</p>
+</div>
+
+<div class="card max-w-3xl p-5">
+  <form method="post" action="/servers" class="space-y-4">
+    {{template "server-form" .}}
+    <div class="flex gap-2">
+      <button type="submit" class="btn-primary min-h-11 px-4">Create server</button>
+      <a href="/" class="btn-secondary min-h-11 px-4">Cancel</a>
+    </div>
+  </form>
+</div>
+{{end}}

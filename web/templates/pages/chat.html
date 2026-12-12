@@ -1,0 +1,128 @@
+{{define "content"}}
+{{$d := .Data}}
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Chat</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">What players wrote and did on every server, read from the server logs. Entries cannot be edited or deleted, and they stay when a server is deleted.</p>
+</div>
+
+{{template "form-error" .Error}}
+{{range $d.NotRead}}
+<div role="status" class="banner-notice">The log of <strong>{{.}}</strong> is not being read right now. Nothing is lost while the server exists: its messages appear here when the reading starts again.</div>
+{{end}}
+{{if $d.Partial}}
+<div role="status" class="banner-notice">Private messages (/msg, /tell, /w) are not recorded on: {{range $i, $n := $d.Partial}}{{if $i}}, {{end}}<strong>{{$n}}</strong>{{end}}. Only Paper servers write them to the log.</div>
+{{end}}
+
+{{if $d.LoadError}}
+{{template "load-error" "The chat archive is unavailable right now."}}
+{{else}}
+<form method="get" action="/chat" class="card p-5">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <label for="server" class="field-label">Server</label>
+      <select id="server" name="server" class="field">
+        <option value="">Every server</option>
+        {{range $d.Servers}}<option value="{{.ID}}" {{if eq .ID $d.ServerID}}selected{{end}}>{{.Name}}{{if .Deleted}} (deleted){{end}}</option>{{end}}
+      </select>
+    </div>
+    <div>
+      <label for="player" class="field-label">Player</label>
+      <select id="player" name="player" class="field">
+        <option value="">Every player</option>
+        {{range $d.Players}}<option value="{{.}}" {{if eq . $d.Player}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div>
+      <label for="kind" class="field-label">Kind</label>
+      <select id="kind" name="kind" class="field">
+        <option value="">Every kind</option>
+        {{range $d.Kinds}}<option value="{{.}}" {{if eq (print .) $d.Kind}}selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </div>
+    <div>
+      <label for="q" class="field-label">Text contains</label>
+      <input id="q" name="q" type="search" value="{{$d.Text}}" class="field" maxlength="100" autocomplete="off">
+    </div>
+  </div>
+  <div class="mt-4 flex flex-wrap items-center gap-3">
+    <label class="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
+      <input type="checkbox" name="watch" value="1" class="size-4 rounded border-slate-300 accent-emerald-600" {{if $d.WatchOnly}}checked{{end}}>
+      <span>Only entries with a watch word</span>
+    </label>
+    <span class="grow"></span>
+    {{if $d.Filtered}}<a href="/chat" class="btn-secondary">Clear</a>{{end}}
+    <button type="submit" class="btn-primary">Show</button>
+  </div>
+</form>
+
+<div class="card overflow-hidden">
+  {{if $d.Rows}}
+  <div class="min-w-full overflow-x-auto">
+    <table class="min-w-full align-middle text-sm">
+      <thead>
+        <tr class="border-b-2 border-slate-100 dark:border-slate-800">
+          <th class="th">When</th>
+          <th class="th">Server</th>
+          <th class="th">Who</th>
+          <th class="th">Kind</th>
+          <th class="th">Text</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $d.Rows}}
+        <tr class="border-b border-slate-100 dark:border-slate-800 {{if .Hit}}bg-amber-50 dark:bg-amber-950/30{{else}}hover:bg-slate-50 dark:hover:bg-slate-800/50{{end}}">
+          <td class="td whitespace-nowrap text-slate-600 dark:text-slate-400">{{datetime .At}}</td>
+          <td class="td whitespace-nowrap">{{.ServerName}}</td>
+          <td class="td whitespace-nowrap font-medium">{{.Player}}{{if .Target}} <span class="font-normal text-slate-500 dark:text-slate-400">to</span> {{.Target}}{{end}}</td>
+          <td class="td whitespace-nowrap"><span class="pill {{if eq (print .Kind) "private"}}pill-warning{{else if eq (print .Kind) "chat"}}pill-info{{else}}pill-neutral{{end}}">{{.Kind.Label}}</span></td>
+          <td class="td break-words">{{.Body}}{{if .Hit}} <span class="pill pill-danger">watch word: {{.Hit}}</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <div class="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
+    <span class="text-slate-500 dark:text-slate-400">Newest first.</span>
+    <span class="flex shrink-0 gap-2">
+      {{if $d.Paged}}<a href="{{$d.FirstURL}}" class="btn-secondary gap-1 py-1.5">{{template "icon-chevron-left" "size-4"}} First page</a>{{end}}
+      {{if $d.OlderURL}}<a href="{{$d.OlderURL}}" class="btn-secondary gap-1 py-1.5">Older {{template "icon-chevron-right" "size-4"}}</a>{{end}}
+    </span>
+  </div>
+  {{else}}
+  <div class="flex flex-col items-center gap-2 px-4 py-12 text-center">
+    {{template "icon-chat-bubble-left-right" "size-10 text-slate-200 dark:text-slate-700"}}
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{if or $d.Filtered $d.Paged}}Nothing matches.{{else}}Nothing yet. Entries appear here as soon as someone joins a server or writes in its chat.{{end}}</p>
+  </div>
+  {{end}}
+</div>
+
+<div class="card max-w-3xl space-y-4 p-5">
+  <div>
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Watch words</h2>
+    <p class="field-help">Entries that contain one of these are marked. In the last 7 days: {{if $d.WeekHits}}<a href="/chat?watch=1" class="font-semibold text-emerald-700 underline dark:text-emerald-400">{{$d.WeekHits}} marked</a>{{else}}none marked{{end}}. A word also matches inside longer words, and capital letters do not matter.</p>
+  </div>
+  {{if $d.Words}}
+  <ul class="flex flex-wrap gap-2">
+    {{range $d.Words}}
+    <li>
+      <form method="post" action="/chat/words/remove" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 py-1 ps-3 pe-1 text-sm dark:border-slate-700">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="word" value="{{.}}">
+        <span>{{.}}</span>
+        <button type="submit" class="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800" aria-label="Remove the watch word {{.}}">{{template "icon-x-mark" "size-4"}}</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+  <form method="post" action="/chat/words" class="flex flex-wrap items-end gap-2">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div class="grow">
+      <label for="word" class="field-label">New watch word</label>
+      <input id="word" name="word" type="text" class="field" minlength="2" maxlength="40" autocomplete="off" required>
+    </div>
+    <button type="submit" class="btn-secondary">Add</button>
+  </form>
+</div>
+{{end}}
+{{end}}

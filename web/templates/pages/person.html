@@ -1,0 +1,74 @@
+{{define "content"}}
+{{$p := .Data.Person}}
+<nav aria-label="Breadcrumb" class="text-sm text-slate-600 dark:text-slate-400">
+  <a href="/people" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">People</a>
+  <span aria-hidden="true">/</span> {{$p.DisplayName}}
+</nav>
+
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{$p.DisplayName}}</h1>
+  <div class="mt-2 flex flex-wrap items-center gap-2">
+    <span class="{{pill (printf "%s" $p.Role)}}">{{$p.Role.Label}}</span>
+    {{if $p.Disabled}}<span class="{{pill "disabled"}}">Disabled</span>{{else}}<span class="{{pill "active"}}">Active</span>{{end}}
+    <span class="font-mono text-sm text-slate-600 dark:text-slate-400">{{$p.Username}}</span>
+  </div>
+</div>
+
+{{template "form-error" .Error}}
+
+<div class="card max-w-2xl p-5">
+  <dl class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+    <div>
+      <dt class="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">Created</dt>
+      <dd class="mt-1 text-slate-900 dark:text-white">{{datetime $p.CreatedAt}}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">Last changed</dt>
+      <dd class="mt-1 text-slate-900 dark:text-white">{{datetime $p.UpdatedAt}}</dd>
+    </div>
+  </dl>
+</div>
+
+{{if .Data.IsSelf}}
+<div role="status" class="banner-notice max-w-2xl">This is your own account. Change your password on <a href="/account" class="font-semibold underline">Your account</a>. You cannot disable yourself.</div>
+{{else}}
+<div class="card max-w-2xl overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Set a new password</h2>
+  </div>
+  <form method="post" action="/people/{{$p.ID}}/password" class="space-y-4 p-5" data-confirm data-confirm-ok="Set password?">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <div>
+      <label for="password" class="field-label">New password</label>
+      <input id="password" name="password" type="password" class="field" autocomplete="new-password" minlength="10" required>
+      <p class="field-help">At least 10 characters. Saving signs this person out on every device.</p>
+    </div>
+    <div>
+      <label for="password_confirm" class="field-label">New password again</label>
+      <input id="password_confirm" name="password_confirm" type="password" class="field" autocomplete="new-password" minlength="10" required>
+    </div>
+    <button type="submit" class="btn-primary min-h-11 px-4">Set password</button>
+  </form>
+</div>
+
+{{if $p.Disabled}}
+<div class="card max-w-2xl p-5">
+  <h2 class="mb-1 text-sm font-semibold text-slate-900 dark:text-white">Enable account</h2>
+  <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">This person can sign in again with their password.</p>
+  <form method="post" action="/people/{{$p.ID}}/enable">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn-secondary">Enable account</button>
+  </form>
+</div>
+{{else}}
+<div class="max-w-2xl rounded-xl border border-rose-200 bg-white p-5 dark:border-rose-900 dark:bg-slate-900">
+  <h2 class="mb-1 text-sm font-semibold text-rose-600 dark:text-rose-400">Danger zone</h2>
+  <p class="mb-3 text-sm text-slate-500 dark:text-slate-400">A disabled account cannot sign in, and its open sessions end at once. Nothing is deleted.</p>
+  <form method="post" action="/people/{{$p.ID}}/disable" data-confirm data-confirm-ok="Disable?">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button type="submit" class="btn-danger btn-sm">{{template "icon-lock-closed" "size-4"}} Disable account</button>
+  </form>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,263 @@
+# Operations
+
+For the parent who runs Blockyard.
+
+## Install
+
+1. Install Go 1.26 or newer on the host.
+2. Clone the repository and run `make build`. The result is one file, `bin/blockyard`. It
+   contains the pages, styles and scripts; nothing else is needed at run time.
+3. Choose a data directory that only your own user account can read. The kid must not have
+   an account on the host that can read it.
+
+## Run
+
+```sh
+./bin/blockyard serve -addr :8080 -data /path/to/data
+```
+
+| Flag | Environment | Default | Meaning |
+|---|---|---|---|
+| `-addr` | `BLOCKYARD_ADDR` | `:8080` | Address to listen on |
+| `-data` | `BLOCKYARD_DATA` | `./data` | Data directory. Created with owner-only permissions |
+| `-cookie-secure` | | off | Mark cookies Secure. Set it only when you serve Blockyard over HTTPS |
+| `-docker` | `BLOCKYARD_DOCKER` | `/var/run/docker.sock`, else `~/.docker/run/docker.sock` | Path of the Docker Engine socket |
+
+Stop it with Ctrl-C or `SIGTERM`. It finishes open requests first (up to 15 seconds).
+
+Running it as a service at boot (launchd on macOS) is not documented yet. See
+[roadmap.md](roadmap.md).
+
+## First-run setup
+
+1. Start Blockyard. With no account in the database it prints a setup code on the host:
+
+   ```
+     Blockyard has no account yet.
+     Open the portal, go to /setup and enter this setup code:
+
+         RJTGVRPQRR62A3UUYC6WGEXE
+   ```
+
+2. Open `http://<host>:8080/setup` in a browser.
+3. Enter the code, your name, a username and a password. This creates the first parent
+   account and signs you in.
+
+The code proves that you can read the host's console. It works once. A new code is made at
+each start until the first account exists. Five wrong codes from one address lock setup
+from that address for 15 minutes.
+
+## Docker
+
+Blockyard runs each Minecraft server as a Docker container, through the Docker Engine
+socket. Install Docker Desktop, OrbStack or Docker Engine on the host and make sure it
+starts at boot.
+
+- Blockyard needs no Docker to start. Without it, accounts and the audit log work, and the
+  pages say "Docker is not answering".
+- Whoever can use the Docker socket controls the host. Run Blockyard as your own user, and
+  give the kid no account on the host. See [security.md](security.md).
+- Each server is one container named `blockyard-<install>-<id>` and one volume named
+  `blockyard-<install>-<id>-data` that holds its world. `<install>` is a random name made
+  once per data directory, so two installs on one host never share a world.
+- Containers restart by themselves after a crash or a reboot of the host (`unless-stopped`).
+  When Blockyard starts it also makes the containers match its database: it starts what
+  should run and stops what should not.
+- The first start of the first server downloads the image (about 800 MB).
+
+## Settings (parent)
+
+Open **Settings**. A server manager cannot open or change it. Every change is in the audit
+log with the old and the new value.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Minecraft license | not accepted | Mojang's EULA must be accepted by whoever runs a server. No server can be made or started without it. Read it at https://aka.ms/MinecraftEULA |
+| Servers that may exist | 5 | Deleted servers do not count |
+| Servers running at once | 2 | A start past the limit is refused |
+| Most memory for one server | 4096 MB | The Java heap. The container may use a quarter more plus 512 MB |
+| First port, number of ports | 25565, 10 | Each new server gets the lowest free TCP port of this range |
+| Address for friends | empty | Shown on the server pages. Display only |
+| Allow Fabric and Vanilla servers | off | Paper logs private messages (`/msg`, `/tell`, `/w`). Fabric and Vanilla do not (tested on 1.21.4) |
+| Container image | `itzg/minecraft-server:stable` | The image every server runs |
+
+Lowering a limit never stops or changes an existing server. It applies to the next start,
+the next new server, or the next change of that value.
+
+### Size the limits to the host
+
+Each running server can use up to its memory setting × 1.25 + 512 MB. With the defaults
+(2 running, 4096 MB) that is up to 11.3 GB. Keep that below the host's memory, or below
+Docker's own memory limit when you use Docker Desktop.
+
+### Router
+
+Forward the whole port range (TCP) to the host once. New servers then work without another
+router change. Blockyard's own port (`-addr`) must not be forwarded.
+
+## Servers
+
+Any signed-in account can create, change, start, stop, restart and delete servers, inside
+the limits.
+
+- **Players who may join** is the allow list. Only these Java Edition names can join; with
+  an empty list nobody can. Every operator must also be on it. Each start makes the
+  server's own lists match the page exactly.
+- Servers always check accounts with Mojang (online mode). There is no switch for it.
+- A change to a running server applies at its next restart.
+- **Stop** gives Minecraft 60 seconds to save the world, and the container 90.
+- **Delete** stops the server and hides it. Its name and port become free. Its world is
+  kept.
+- **Deleted servers** (parent): **Restore** brings a server back, stopped, possibly on a new
+  port. **Delete world** removes the world for good. Nothing can undo that.
+
+### Status
+
+| Status | Meaning |
+|---|---|
+| Stopped | No container |
+| Downloading | Docker is pulling the image |
+| Starting | The container runs and Minecraft is still loading |
+| Running | Minecraft answers the image's health check |
+| Stopping | Saving and shutting down |
+| Problem | It should run and does not, it does not answer, or it keeps restarting. The page says which, and the log below shows why |
+| Unknown | Docker did not answer. The server may be running |
+
+### First server on a new install
+
+Start, the allow-list sync, stop, delete and purge are tested with Paper 1.21.4 on Docker
+Engine 29. Check these once on your own host and network:
+
+1. Start a server and wait for **Running** (a new world takes one to three minutes).
+2. Join it with a player on the allow list. Try once with a player who is not on it.
+3. Remove a name from the allow list, restart, and check that the player can no longer join.
+
+If a start ends in **Problem** with `SSLHandshakeException` or `unable to find valid
+certification path` in the log, the network replaces TLS certificates (some company
+networks and security tools do). The image then cannot download Minecraft. On such a
+network, build an image that trusts the network's certificate and name it in **Settings**:
+
+```dockerfile
+FROM itzg/minecraft-server:stable
+COPY network-ca.crt /usr/local/share/ca-certificates/network-ca.crt
+RUN update-ca-certificates && keytool -importcert -noprompt -trustcacerts -cacerts \
+    -storepass changeit -alias network-ca -file /usr/local/share/ca-certificates/network-ca.crt
+```
+
+## Chat archive (parent)
+
+Open **Chat**. It lists what players wrote and did, newest first, for every server,
+including deleted ones.
+
+- Filter by server, player, kind of entry and text. **Only entries with a watch word**
+  shows the marked ones.
+- **Watch words** are words you want pointed out (for example `address`, `phone`,
+  `snapchat`). A word also matches inside longer words. Capital letters do not matter for
+  a to z.
+- A yellow note names a running server whose log is not being read at that moment. That
+  happens for a few seconds after a start, and when Docker does not answer. Nothing is
+  lost: the reading continues from where it stopped.
+- A second note names the servers that do not record private messages (Fabric and
+  Vanilla).
+- Entries are kept for ever.
+
+What is and is not recorded is in [security.md](security.md).
+
+## Add-ons
+
+The **Add-ons** page is the family library of plugins (for Paper servers) and mods (for
+Fabric servers). Vanilla servers take none.
+
+For a server manager:
+
+1. Open **Add-ons**, then **Ask for an add-on**.
+2. Search. Choose "Paper servers" or "Fabric servers" and, if you like, the Minecraft
+   version of your server.
+3. Choose a version of the add-on and write why you want it.
+4. Wait for a parent. The request shows under "Waiting for a parent".
+5. When it is in the library, open your server. Under **Add-ons**, choose it and select
+   **Add**.
+6. Restart the server. An add-on is added or removed only when the server starts.
+
+For a parent:
+
+1. Open **Add-ons**. Requests are at the top, with the reason, the download count, the
+   licence, the file and the Minecraft versions.
+2. Read the project page on modrinth.com (the page shows its address).
+3. Select **Approve** or **Decline**. Approve downloads the file, checks it and puts it in
+   the library.
+4. To remove an entry from the library and from every server, select **Take out**. Servers
+   drop it at their next start.
+
+Notes:
+
+- A parent can also put a request in the list (**Find an add-on**), then approve it.
+- A new version of an add-on is a new request.
+- Many mods for Fabric need the Fabric API mod. Ask for it as well.
+- An add-on made for another Minecraft version can stop the server from starting. The
+  server page then shows a problem; remove the add-on and start again.
+- Blockyard needs to reach `api.modrinth.com` and `cdn.modrinth.com` from the host. The
+  library that is already there works without them.
+- If the server page says a library file is missing on the host, take the add-on out of
+  the library and approve a new request for it.
+
+## Accounts
+
+- Add accounts on **People** (parent only). Give the username and password to the person.
+- A **parent** manages accounts and reads the audit log. A **server manager** cannot open
+  those pages.
+- Anyone can change their own password on **Your account**. It asks for the current one.
+- A parent sets a new password for another account on that person's page. That ends the
+  person's sessions on every device.
+- **Disable** stops an account from signing in and ends its sessions at once. Nothing is
+  deleted, and **Enable** reverses it. Accounts are never deleted, so the audit log keeps its
+  meaning.
+- Blockyard refuses to disable your own account or the last active parent.
+
+## Password recovery
+
+On the host:
+
+```sh
+./bin/blockyard passwd -data /path/to/data <username>
+```
+
+It asks for the new password twice (or reads one line from standard input when piped), ends
+that account's sessions, and records `user.password` by `host command` in the audit log.
+
+If a parent account is locked by the sign-in throttle, wait 15 minutes or restart Blockyard:
+the throttle is kept in memory.
+
+## Data and backups
+
+Everything is in the data directory:
+
+| File | Contents |
+|---|---|
+| `blockyard.db` | Accounts (password hashes), sessions, the audit log, the settings, the list of servers and the chat archive |
+| `blockyard.db-wal`, `blockyard.db-shm` | SQLite's write-ahead log. They belong to the database |
+| `addons/` | The library's files, one per approved add-on, named by their SHA-512. Back it up with the database |
+
+The worlds are **not** in the data directory. Each one is a Docker volume
+(`docker volume ls --filter name=blockyard-`). Backups of worlds from the portal are
+planned; until then use `docker run --rm -v <volume>:/data -v "$PWD":/out alpine tar czf
+/out/world.tgz -C /data .` with the server stopped.
+
+To back up the database, stop Blockyard and copy the directory. Or, while it runs:
+
+```sh
+sqlite3 /path/to/data/blockyard.db ".backup /path/to/backup.db"
+```
+
+A database written by a newer Blockyard is refused by an older one, with a message that
+names both schema versions.
+
+## Health check
+
+`GET /healthz` answers `200 ok` when the database answers and `503` when it does not. It
+needs no sign-in and shows nothing else.
+
+## Logs
+
+Blockyard writes JSON lines to standard error. They never contain passwords, session
+tokens or text typed into the username box.
