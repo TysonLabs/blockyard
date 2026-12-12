@@ -4,6 +4,9 @@ For the parent who runs Blockyard.
 
 ## Install
 
+On a Mac, the short way is a released build as a service: see "Run as a service on a Mac"
+below. To build from source:
+
 1. Install Go 1.26 or newer on the host.
 2. Clone the repository and run `make build`. The result is one file, `bin/blockyard`. It
    contains the pages, styles and scripts; nothing else is needed at run time.
@@ -25,8 +28,60 @@ For the parent who runs Blockyard.
 
 Stop it with Ctrl-C or `SIGTERM`. It finishes open requests first (up to 15 seconds).
 
-Running it as a service at boot (launchd on macOS) is not documented yet. See
-[roadmap.md](roadmap.md).
+## Run as a service on a Mac
+
+`deploy/macos/blockyard-host` installs a released build as a launchd service of your own
+user account. It starts when you sign in and starts again if it stops. You do not need Go
+or the repository on the host.
+
+1. Install Docker Desktop or OrbStack on the Mac. Set it to start when you sign in.
+2. Sign in on the Mac as the account that will own Blockyard. Do not use an account that
+   the kid can use: it can read the data.
+3. Copy `deploy/macos/blockyard-host` to the Mac.
+4. Run `sh blockyard-host install`.
+5. Read the setup code: `grep -A3 "setup code" ~/Library/Logs/Blockyard/blockyard.log`.
+6. Open `http://<host>:8080/setup` and continue with "First-run setup".
+
+| Command | What it does |
+|---|---|
+| `blockyard-host install` | Downloads the newest release, checks it, installs the service and starts it |
+| `blockyard-host update` | Moves to the newest release. If the new build does not answer in 30 seconds, it puts the old one back and says so |
+| `blockyard-host status` | Version, service state, health |
+| `blockyard-host uninstall` | Stops and removes the service. The data, the log and the worlds stay |
+
+After the install, the script is at `~/Library/Application Support/Blockyard/bin/blockyard-host`. Run the
+later commands from there, with the full path in quotes (it contains a space).
+
+| What | Where |
+|---|---|
+| Program | `~/Library/Application Support/Blockyard/bin/blockyard` |
+| Data directory | `~/Library/Application Support/Blockyard/data` |
+| Log | `~/Library/Logs/Blockyard/blockyard.log` |
+| Service definition | `~/Library/LaunchAgents/io.github.tysonlabs.blockyard.plist` |
+
+Notes:
+
+- Set `BLOCKYARD_ADDR` before `install` for another address, for example
+  `BLOCKYARD_ADDR=:9090 sh blockyard-host install`.
+- The service runs only while its user is signed in, as Docker Desktop does. For a host
+  without a screen, turn on automatic login for that user (System Settings, Users &
+  Groups), so both come back after a restart.
+- An update restarts the portal for a few seconds. Minecraft servers keep running, and
+  the chat archive reads what it missed.
+- An update that changed the database cannot be undone by the old program: an older
+  Blockyard refuses a newer database. Back up the data directory before an update that
+  the release notes mark with a database change.
+- The download is checked against the release's SHA-256 list. That finds a damaged
+  download. It does not prove who made the release: that rests on the GitHub repository.
+- The log is not rotated. It grows slowly; empty it with `: > blockyard.log` when needed.
+
+### Make a release
+
+1. Merge to `main`.
+2. Tag the commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The **Release** workflow runs the tests, builds macOS and Linux programs for arm64 and
+   amd64, and publishes them with `SHA256SUMS`. It refuses a tag that is not on `main`.
+4. On the host: `"$HOME/Library/Application Support/Blockyard/bin/blockyard-host" update`.
 
 ## First-run setup
 

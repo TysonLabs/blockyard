@@ -79,7 +79,8 @@ The archive, the parent page, filters and watch words are built; see
 
 ### Also planned
 
-- Run Blockyard as a service at boot (launchd on macOS), with a documented install.
+- Done: run as a launchd service on a Mac from a released build, with an update
+  command. See [operations.md](operations.md). Still open: the same for Linux (systemd).
 - A way for friends to connect that does not need port forwarding.
 
 ## Before this goes live with other people's children
