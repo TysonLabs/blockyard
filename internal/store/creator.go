@@ -255,6 +255,13 @@ func (s *Store) RecordBuild(ctx context.Context, actor Actor, projectID int64, i
 		if proj.Painted == 0 {
 			return ErrNothingPainted
 		}
+		var old *Pack
+		if proj.PackID != 0 {
+			old, err = scanPack(tx.QueryRowContext(ctx, "SELECT "+packCols+" FROM packs WHERE id = ?", proj.PackID))
+			if err != nil {
+				return err
+			}
+		}
 		var live, same int
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(status IN ('pending','approved')), 0),
 			coalesce(sum(status IN ('pending','approved') AND sha256 = ?), 0) FROM packs`, in.SHA256).Scan(&live, &same); err != nil {
@@ -263,7 +270,7 @@ func (s *Store) RecordBuild(ctx context.Context, actor Actor, projectID int64, i
 		switch {
 		case same > 0:
 			return ErrPackExists
-		case live >= MaxPacks && proj.PackID == 0:
+		case live >= MaxPacks && (old == nil || old.Status != PackApproved):
 			return ErrPackLibraryFull
 		}
 		now := s.nowMillis()
@@ -281,21 +288,15 @@ func (s *Store) RecordBuild(ctx context.Context, actor Actor, projectID int64, i
 			return err
 		}
 		detail := itoa(int64(in.Files)) + " files, " + itoa(in.Size) + " bytes, sha1 " + in.SHA1
-		if proj.PackID != 0 {
-			old, err := scanPack(tx.QueryRowContext(ctx, "SELECT "+packCols+" FROM packs WHERE id = ?", proj.PackID))
-			if err != nil {
+		if old != nil && old.Status == PackApproved {
+			if _, err := tx.ExecContext(ctx, "UPDATE server_packs SET pack_id = ? WHERE pack_id = ?", id, old.ID); err != nil {
 				return err
 			}
-			if old.Status == PackApproved {
-				if _, err := tx.ExecContext(ctx, "UPDATE server_packs SET pack_id = ? WHERE pack_id = ?", id, old.ID); err != nil {
-					return err
-				}
-				if _, err := tx.ExecContext(ctx, "UPDATE packs SET status = 'retired', decided_name = ?, decided_at = ? WHERE id = ?", actor.Name, now, old.ID); err != nil {
-					return err
-				}
-				oldFile = old.SHA256
-				detail += "; takes the place of #" + itoa(old.ID)
+			if _, err := tx.ExecContext(ctx, "UPDATE packs SET status = 'retired', decided_name = ?, decided_at = ? WHERE id = ?", actor.Name, now, old.ID); err != nil {
+				return err
 			}
+			oldFile = old.SHA256
+			detail += "; takes the place of #" + itoa(old.ID)
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE pack_projects SET pack_id = ?, updated_at = ? WHERE id = ?", id, now, projectID); err != nil {
 			return err

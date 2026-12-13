@@ -183,3 +183,32 @@ func TestCreator_BuildTakesThePlaceOfTheLastBuild(t *testing.T) {
 		t.Fatalf("build audit rows = %d", n)
 	}
 }
+
+func TestCreator_RetiredBuildDoesNotBypassLibraryLimit(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	parent := mustUser(t, s, "dana", RoleParent)
+	kid := mustUser(t, s, "kiddo", RoleManager)
+	p, err := s.CreateProject(ctx, ActorOf(kid), "Mine", "", "1.21.4", 46)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveTexture(ctx, p.ID, "assets/minecraft/textures/block/stone.png", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := s.RecordBuild(ctx, ActorOf(kid), p.ID, newPack(500))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RetirePack(ctx, ActorOf(parent), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < MaxPacks; i++ {
+		if _, err := s.ImportPack(ctx, ActorOf(parent), newPack(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := s.RecordBuild(ctx, ActorOf(kid), p.ID, newPack(501)); !errors.Is(err, ErrPackLibraryFull) {
+		t.Fatalf("build past the library limit: %v", err)
+	}
+}
