@@ -63,7 +63,7 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	cat := &fakeCatalogue{}
 	addonDir := t.TempDir()
 	mgr.SetAddonDir(addonDir)
-	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test", Catalogue: cat, AddonDir: addonDir}, st, mgr, arc, log)
+	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test", Catalogue: cat, AddonDir: addonDir, PackDir: filepath.Join(filepath.Dir(addonDir), "packs")}, st, mgr, arc, log)
 	if err != nil {
 		t.Fatal(err)
 	}

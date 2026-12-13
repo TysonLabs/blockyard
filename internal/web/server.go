@@ -11,10 +11,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/TysonLabs/blockyard/internal/auth"
+	"github.com/TysonLabs/blockyard/internal/pack"
 	"github.com/TysonLabs/blockyard/internal/servers"
 	"github.com/TysonLabs/blockyard/internal/store"
 )
@@ -44,6 +46,9 @@ type Config struct {
 	Catalogue Catalogue
 	// AddonDir is where the library's files are kept.
 	AddonDir string
+	// PackDir is where the resource packs are kept. Empty turns imports
+	// off.
+	PackDir string
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -152,6 +157,11 @@ type route struct {
 	handler http.HandlerFunc
 }
 
+// uploads are the file upload routes and the bytes of multipart form each
+// may send. Such a body is read only after the access check, so nobody
+// without an account can make the host store a file.
+var uploads = map[string]int64{"POST /packs": pack.MaxBytes + 1<<20}
+
 // routes is the whole route table. Every route states its access level, and
 // TestRoutes_AccessMatrix walks this list, so a new route cannot skip it.
 func (s *Server) routes() []route {
@@ -202,6 +212,17 @@ func (s *Server) routes() []route {
 		{"POST /library/requests/{id}/approve", accessParent, s.handleAddonApprove},
 		{"POST /library/requests/{id}/decline", accessParent, s.handleAddonDecline},
 		{"POST /library/{id}/retire", accessParent, s.handleAddonRetire},
+
+		// Resource packs. Anybody signed in imports and looks; an import by
+		// a server manager waits for a parent.
+		{"GET /packs", accessUser, s.handlePacks},
+		{"POST /packs", accessUser, s.handlePackImport},
+		{"GET /packs/{id}", accessUser, s.handlePack},
+		{"GET /packs/{id}/file", accessUser, s.handlePackFile},
+		{"GET /packs/{id}/download", accessUser, s.handlePackDownload},
+		{"POST /library/packs/{id}/approve", accessParent, s.handlePackApprove},
+		{"POST /library/packs/{id}/decline", accessParent, s.handlePackDecline},
+		{"POST /library/packs/{id}/retire", accessParent, s.handlePackRetire},
 		{"GET /chat", accessParent, s.handleChat},
 		{"POST /chat/words", accessParent, s.handleChatWordAdd},
 		{"POST /chat/words/remove", accessParent, s.handleChatWordRemove},
@@ -268,7 +289,7 @@ func (s *Server) guard(rt route) http.Handler {
 		}
 		r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, st))
 
-		if unsafeMethod(r.Method) {
+		if unsafeMethod(r.Method) && uploads[rt.pattern] == 0 {
 			r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 			if err := r.ParseForm(); err != nil {
 				s.renderError(w, r, http.StatusBadRequest, "That form could not be read.")
@@ -288,6 +309,30 @@ func (s *Server) guard(rt route) http.Handler {
 			if rt.access == accessParent && st.user.Role != store.RoleParent {
 				s.renderError(w, r, http.StatusForbidden, "Only a parent account can open this page.")
 				return
+			}
+			if unsafeMethod(r.Method) && uploads[rt.pattern] > 0 {
+				// Only a multipart form may be that large.
+				limit := int64(maxFormBytes)
+				if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+					limit = uploads[rt.pattern]
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
+				err := r.ParseMultipartForm(1 << 20)
+				if errors.Is(err, http.ErrNotMultipart) {
+					err = nil // ParseMultipartForm read the plain form first
+				}
+				if r.MultipartForm != nil {
+					defer r.MultipartForm.RemoveAll()
+				}
+				var tooLarge *http.MaxBytesError
+				switch {
+				case errors.As(err, &tooLarge):
+					s.renderError(w, r, http.StatusRequestEntityTooLarge, "That file is too large.")
+					return
+				case err != nil:
+					s.renderError(w, r, http.StatusBadRequest, "That form could not be read.")
+					return
+				}
 			}
 			if unsafeMethod(r.Method) {
 				typed := r.PostForm.Get("csrf_token")

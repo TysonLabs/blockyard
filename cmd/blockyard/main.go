@@ -158,7 +158,7 @@ func serve(args []string) error {
 
 	srv, err := web.New(ctx, web.Config{
 		CookieSecure: *cookieSecure, Version: version,
-		Catalogue: modrinth.New(version), AddonDir: addonDir,
+		Catalogue: modrinth.New(version), AddonDir: addonDir, PackDir: filepath.Join(*dataDir, "packs"),
 	}, st, mgr, arc, log)
 	if err != nil {
 		return err
