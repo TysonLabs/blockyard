@@ -50,12 +50,14 @@ func (s *Server) buildJoin(ctx context.Context, sv *store.Server) (store.JoinDoc
 	if s.cfg.Catalogue == nil {
 		return doc, nil, "", errJoin(msgNoCatalogue)
 	}
+	// One publication counts once against the limit on catalogue questions,
+	// however many mods the server has: a limit per question would make a
+	// server with many mods impossible to publish.
+	if !s.gate.allow(time.Now()) {
+		return doc, nil, "", errJoin(msgCatalogueBusy)
+	}
 	var files []mrpack.File
 	for _, a := range addons {
-		// Two questions to the catalogue for each mod.
-		if !s.gate.allow(time.Now()) || !s.gate.allow(time.Now()) {
-			return doc, nil, "", errJoin(msgCatalogueBusy)
-		}
 		p, err := s.cfg.Catalogue.ProjectByID(ctx, a.ProjectID)
 		if err != nil {
 			return doc, nil, "", joinCatalogueErr(err, a)

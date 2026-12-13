@@ -363,8 +363,8 @@ func (s *Store) CreateServer(ctx context.Context, actor Actor, in ServerInput) (
 }
 
 // liveServer reads a server that must not be deleted.
-func liveServer(ctx context.Context, tx *sql.Tx, id int64) (*Server, error) {
-	v, err := scanServer(tx.QueryRowContext(ctx, "SELECT "+serverCols+" FROM servers WHERE id = ?", id))
+func liveServer(ctx context.Context, q querier, id int64) (*Server, error) {
+	v, err := scanServer(q.QueryRowContext(ctx, "SELECT "+serverCols+" FROM servers WHERE id = ?", id))
 	if err != nil {
 		return nil, err
 	}

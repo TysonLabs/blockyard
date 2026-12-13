@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJoin_PublishRenewRemove(t *testing.T) {
@@ -46,11 +47,8 @@ func TestJoin_PublishRenewRemove(t *testing.T) {
 		t.Fatalf("join = %+v, %v", j, err)
 	}
 	pj, err := s.JoinByPublicID(ctx, j.PublicID)
-	if err != nil || !pj.Fresh || pj.Server.ID != sv.ID || pj.Pack != nil {
+	if err != nil || !pj.Fresh || pj.Server.ID != sv.ID || pj.Pack != nil || string(pj.Modpack) != "zip" {
 		t.Fatalf("public join = %+v, %v", pj, err)
-	}
-	if data, err := s.JoinModpack(ctx, j.PublicID); err != nil || string(data) != "zip" {
-		t.Fatalf("modpack = %q, %v", data, err)
 	}
 	for _, bad := range []string{"", "x", strings.Repeat("0", 32), strings.ToUpper(j.PublicID), j.PublicID + "0", "' OR 1=1 --"} {
 		if _, err := s.JoinByPublicID(ctx, bad); !errors.Is(err, ErrNotFound) {
@@ -58,16 +56,19 @@ func TestJoin_PublishRenewRemove(t *testing.T) {
 		}
 	}
 
-	// Renew without a modpack: the same link; the old file is gone.
-	again, err := s.PublishJoin(ctx, ActorOf(kid), sv.ID, JoinDoc{}, nil, "other mark")
-	if err != nil || again.PublicID != j.PublicID || again.HasModpack {
+	// A stale page can retain its stored file, but the public snapshot must
+	// not expose it.
+	again, err := s.PublishJoin(ctx, ActorOf(kid), sv.ID, JoinDoc{}, []byte("stale zip"), "other mark")
+	if err != nil || again.PublicID != j.PublicID || !again.HasModpack {
 		t.Fatalf("renewed = %+v, %v", again, err)
 	}
-	if _, err := s.JoinModpack(ctx, j.PublicID); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("modpack after renewing without one: %v", err)
+	if pj, _ := s.JoinByPublicID(ctx, j.PublicID); pj.Fresh || pj.Modpack != nil {
+		t.Fatal("a stale page counts as up to date or exposes its modpack")
 	}
-	if pj, _ := s.JoinByPublicID(ctx, j.PublicID); pj.Fresh {
-		t.Fatal("a page with another mark counts as up to date")
+	// Renew without a modpack: the same link; the old file is gone.
+	again, err = s.PublishJoin(ctx, ActorOf(kid), sv.ID, JoinDoc{}, nil, mark)
+	if err != nil || again.PublicID != j.PublicID || again.HasModpack {
+		t.Fatalf("renewed without modpack = %+v, %v", again, err)
 	}
 
 	// The switch off: the page is not there, and comes back with the switch.
@@ -90,7 +91,51 @@ func TestJoin_PublishRenewRemove(t *testing.T) {
 	}
 	var n int
 	s.db.QueryRowContext(ctx, "SELECT count(*) FROM audit_log WHERE action IN ('server.join_page', 'server.join_page_off')").Scan(&n)
-	if n != 3 {
-		t.Fatalf("audit rows = %d, want 2 publishes and 1 removal", n)
+	if n != 4 {
+		t.Fatalf("audit rows = %d, want 3 publishes and 1 removal", n)
+	}
+}
+
+func TestReadTxDoesNotTakeTheWriteLock(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	set := DefaultSettings()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	readDone := make(chan error, 1)
+	go func() {
+		readDone <- s.readTx(ctx, func(q querier) error {
+			if _, err := readSettings(ctx, q); err != nil {
+				return err
+			}
+			close(started)
+			<-release
+			return nil
+		})
+	}()
+	<-started
+
+	writeDone := make(chan error, 1)
+	go func() {
+		set.AllowJoinPages = true
+		_, err := s.SaveSettings(ctx, Actor{Name: "parent"}, set)
+		writeDone <- err
+	}()
+	select {
+	case err := <-writeDone:
+		if err != nil {
+			close(release)
+			<-readDone
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		close(release)
+		<-readDone
+		t.Fatal("a read-only transaction reserved SQLite's write lock")
+	}
+	close(release)
+	if err := <-readDone; err != nil {
+		t.Fatal(err)
 	}
 }

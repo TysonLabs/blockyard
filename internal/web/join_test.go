@@ -6,13 +6,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/TysonLabs/blockyard/internal/modrinth"
 	"github.com/TysonLabs/blockyard/internal/store"
@@ -285,5 +288,62 @@ func TestJoinPage_PublishAndServe(t *testing.T) {
 	}
 	if resp, _ := get("/j/" + fresh.PublicID); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("page of a deleted server: %d", resp.StatusCode)
+	}
+}
+
+func TestBuildJoin_OnePublicationCountsOnce(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cat := &fakeCatalogue{}
+	e := &env{t: t, store: st, cat: cat}
+	srv := &Server{
+		cfg:   Config{Catalogue: cat, Loaders: &fakeLoaders{}},
+		store: st,
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+		now:   time.Now,
+	}
+	set, err := st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.EULAAccepted, set.AllowPartialChat = true, true
+	if _, err := st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	sv, err := st.CreateServer(ctx, store.Actor{Name: "kid"}, store.ServerInput{
+		Name: "Fabric world", Kind: store.KindFabric, Version: "1.21.4", MemoryMB: 2048,
+		Difficulty: "normal", Mode: "survival", MaxPlayers: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// More mods than the gate has slots in a minute.
+	for i := 0; i < 30; i++ {
+		id := fmt.Sprintf("%02d", i)
+		side := "required"
+		if i%3 == 0 {
+			side = "unsupported"
+		}
+		a := e.addMod("Mod"+id, "PROJEC"+id, id+"VERSID", side)
+		if err := st.AddServerAddon(ctx, store.Actor{Name: "kid"}, sv.ID, a.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	for i := 0; i < gateCalls-1; i++ {
+		srv.gate.calls = append(srv.gate.calls, now)
+	}
+	doc, data, _, err := srv.buildJoin(ctx, sv)
+	if err != nil || doc.ServerOnly != 10 || len(doc.Mods) != 20 || data == nil {
+		t.Fatalf("30 mods with one slot left: server-only %d, mods %d, file %d bytes, %v", doc.ServerOnly, len(doc.Mods), len(data), err)
+	}
+	// The gate is full now: the next publication waits.
+	var reason errJoin
+	if _, _, _, err := srv.buildJoin(ctx, sv); !errors.As(err, &reason) || string(reason) != msgCatalogueBusy {
+		t.Fatalf("publication with a full gate: %v", err)
 	}
 }

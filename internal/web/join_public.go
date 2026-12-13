@@ -131,11 +131,7 @@ func (f *FileServer) serveJoin(w http.ResponseWriter, r *http.Request, rest stri
 			notFound()
 			return
 		}
-		data, err := f.store.JoinModpack(r.Context(), id)
-		if err != nil {
-			notFound()
-			return
-		}
+		data := pj.Modpack
 		h.Set("Content-Type", "application/x-modrinth-modpack+zip")
 		h.Set("Content-Disposition", `attachment; filename="server-`+strconv.FormatInt(pj.Server.ID, 10)+`.mrpack"`)
 		h.Set("Content-Length", strconv.Itoa(len(data)))

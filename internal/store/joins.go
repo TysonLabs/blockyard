@@ -164,6 +164,10 @@ type PublicJoin struct {
 	Fresh bool
 	// Pack is the texture pack the server offers, or nil.
 	Pack *ServerPack
+	// Modpack is the join's file when it exists and is fresh, or nil. It is
+	// read in the same snapshot as Fresh so a concurrent server change cannot
+	// make the public listener hand out an out-of-date file.
+	Modpack []byte
 }
 
 // JoinByPublicID returns the join page with that random name. It is
@@ -174,46 +178,41 @@ func (s *Store) JoinByPublicID(ctx context.Context, publicID string) (*PublicJoi
 		return nil, ErrNotFound
 	}
 	var out *PublicJoin
-	err := s.tx(ctx, func(tx *sql.Tx) error {
-		j, err := scanJoin(tx.QueryRowContext(ctx, "SELECT "+joinCols+" FROM server_joins WHERE public_id = ?", publicID))
+	err := s.readTx(ctx, func(q querier) error {
+		j, err := scanJoin(q.QueryRowContext(ctx, "SELECT "+joinCols+" FROM server_joins WHERE public_id = ?", publicID))
 		if err != nil {
 			return err
 		}
-		sv, err := liveServer(ctx, tx, j.ServerID)
+		sv, err := liveServer(ctx, q, j.ServerID)
 		if errors.Is(err, ErrServerDeleted) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		set, err := readSettings(ctx, tx)
+		set, err := readSettings(ctx, q)
 		if err != nil {
 			return err
 		}
 		if !set.AllowJoinPages {
 			return ErrNotFound
 		}
-		addons, err := serverAddons(ctx, tx, sv.ID)
+		addons, err := serverAddons(ctx, q, sv.ID)
 		if err != nil {
 			return err
 		}
-		pack, err := serverPack(ctx, tx, sv.ID)
+		pack, err := serverPack(ctx, q, sv.ID)
 		if err != nil {
 			return err
 		}
-		out = &PublicJoin{Join: j, Server: sv, Settings: set, Fresh: j.Mark == JoinMark(sv, addons), Pack: pack}
+		fresh := j.Mark == JoinMark(sv, addons)
+		out = &PublicJoin{Join: j, Server: sv, Settings: set, Fresh: fresh, Pack: pack}
+		if fresh && j.HasModpack {
+			if err := q.QueryRowContext(ctx, "SELECT mrpack FROM server_joins WHERE public_id = ? AND mrpack IS NOT NULL", publicID).Scan(&out.Modpack); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	return out, err
-}
-
-// JoinModpack returns the modpack file of the join page with that random
-// name. The caller has checked the page with JoinByPublicID.
-func (s *Store) JoinModpack(ctx context.Context, publicID string) ([]byte, error) {
-	var data []byte
-	err := s.db.QueryRowContext(ctx, "SELECT mrpack FROM server_joins WHERE public_id = ? AND mrpack IS NOT NULL", publicID).Scan(&data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	return data, err
 }
