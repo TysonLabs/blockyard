@@ -410,10 +410,12 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		PortFirst: get("port_first"), PortCount: get("port_count"),
 	}
 	next := store.Settings{
-		EULAAccepted:     r.PostForm.Get("eula_accepted") == "1",
-		AllowPartialChat: r.PostForm.Get("allow_partial_chat") == "1",
-		Image:            get("image"),
-		PublicHost:       get("public_host"),
+		EULAAccepted:       r.PostForm.Get("eula_accepted") == "1",
+		AllowPartialChat:   r.PostForm.Get("allow_partial_chat") == "1",
+		AllowCommandBlocks: r.PostForm.Get("allow_command_blocks") == "1",
+		AllowResourcePacks: r.PostForm.Get("allow_resource_packs") == "1",
+		Image:              get("image"),
+		PublicHost:         get("public_host"),
 	}
 	// A number that does not parse stays 0, which Validate refuses.
 	next.MaxServers, _ = strconv.Atoi(view.MaxServers)

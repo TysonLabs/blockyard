@@ -764,7 +764,7 @@ func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
 	b := &store.Addon{ID: 9, AddonFile: store.AddonFile{Filename: "LuckPerms.jar", SHA512: strings.Repeat("cd", 64), Loader: store.LoaderPaper}}
 
 	paper := f.create("Paper", nil)
-	spec := f.mgr.Spec(paper, set, []*store.Addon{a, b})
+	spec := f.mgr.Spec(paper, set, []*store.Addon{a, b}, store.ServerProps{})
 	if got := envOf(spec)["PLUGINS"]; got != "/blockyard-addons/by7-LuckPerms.jar,/blockyard-addons/by9-LuckPerms.jar" {
 		t.Errorf("PLUGINS = %q", got)
 	}
@@ -775,7 +775,7 @@ func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
 	if _, has := envOf(spec)["MODS"]; has {
 		t.Error("a Paper server got a MODS list")
 	}
-	if v, has := envOf(f.mgr.Spec(paper, set, nil))["PLUGINS"]; !has || v != "" {
+	if v, has := envOf(f.mgr.Spec(paper, set, nil, store.ServerProps{}))["PLUGINS"]; !has || v != "" {
 		t.Errorf("no add-ons: PLUGINS present %v, value %q; want present and empty", has, v)
 	}
 
@@ -784,11 +784,11 @@ func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
 		t.Fatal(err)
 	}
 	fabric := f.create("Fabric", func(in *store.ServerInput) { in.Kind = store.KindFabric })
-	if v, has := envOf(f.mgr.Spec(fabric, set, nil))["MODS"]; !has || v != "" {
+	if v, has := envOf(f.mgr.Spec(fabric, set, nil, store.ServerProps{}))["MODS"]; !has || v != "" {
 		t.Errorf("Fabric: MODS present %v, value %q", has, v)
 	}
 	vanilla := f.create("Vanilla", func(in *store.ServerInput) { in.Kind = store.KindVanilla })
-	vs := f.mgr.Spec(vanilla, set, []*store.Addon{a})
+	vs := f.mgr.Spec(vanilla, set, []*store.Addon{a}, store.ServerProps{})
 	if _, p := envOf(vs)["PLUGINS"]; p || len(vs.Files) != 0 {
 		t.Errorf("a Vanilla server got add-ons: %+v", vs.Files)
 	}
@@ -870,5 +870,105 @@ func TestRestart_MissingAddonFileKeepsTheRunningServer(t *testing.T) {
 	f.settle()
 	if _, running, ok := f.rt.Container(f.mgr.ContainerName(sv.ID)); !ok || !running {
 		t.Fatalf("the running server was removed for a restart that could not work: exists %v, running %v", ok, running)
+	}
+}
+
+// A start carries the server's game settings as one variable, and the
+// keys that hold the parent's controls are its last lines.
+func TestStart_SendsGameSettingsWithTheLockedKeysLast(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sv := f.create("Survival", nil)
+	if err := f.st.SaveServerProperties(ctx, f.kid, sv.ID, map[string]string{"pvp": "false"}, map[string]string{"zz-key": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	spec, running, ok := f.rt.Container(f.mgr.ContainerName(sv.ID))
+	if !ok || !running {
+		t.Fatalf("container: exists %v, running %v", ok, running)
+	}
+	v, has := envOf(spec)["CUSTOM_SERVER_PROPERTIES"]
+	if !has {
+		t.Fatal("no CUSTOM_SERVER_PROPERTIES")
+	}
+	lines := strings.Split(v, "\n")
+	last := map[string]int{}
+	for i, l := range lines {
+		last[strings.SplitN(l, "=", 2)[0]] = i
+	}
+	if lines[last["pvp"]] != "pvp=false" || lines[last["zz-key"]] != "zz-key=1" {
+		t.Fatalf("lines = %v", lines)
+	}
+	if lines[last["online-mode"]] != "online-mode=true" || lines[last["white-list"]] != "white-list=true" ||
+		last["online-mode"] < last["pvp"] || last["online-mode"] < last["zz-key"] {
+		t.Fatalf("the locked keys are not the last word: %v", lines)
+	}
+}
+
+// A parent can close a game-settings gate while a restart is waiting for
+// Minecraft to save. The replacement must use the closed gate.
+func TestRestart_GateClosedDuringStopTakesEffect(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	set, err := f.st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.AllowCommandBlocks = true
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	sv := f.create("Survival", nil)
+	if err := f.st.SaveServerProperties(ctx, f.kid, sv.ID, map[string]string{"enable-command-block": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+
+	hold := make(chan struct{})
+	before := 0
+	f.rt.Set(func(r *runtime.Fake) {
+		r.Hold = hold
+		before = len(r.Calls)
+	})
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		stopping := false
+		f.rt.Set(func(r *runtime.Fake) {
+			for _, call := range r.Calls[before:] {
+				stopping = stopping || call == "halt "+f.mgr.ContainerName(sv.ID)
+			}
+		})
+		if stopping {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("restart did not reach the graceful stop")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	set.AllowCommandBlocks = false
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	f.rt.Set(func(r *runtime.Fake) { r.Hold = nil })
+	close(hold)
+	f.settle()
+
+	spec, running, ok := f.rt.Container(f.mgr.ContainerName(sv.ID))
+	if !ok || !running {
+		t.Fatalf("replacement container: exists %v, running %v", ok, running)
+	}
+	properties := envOf(spec)["CUSTOM_SERVER_PROPERTIES"]
+	if !strings.Contains(properties, "\nenable-command-block=false\n") {
+		t.Fatalf("closed command-block gate was not applied: %q", properties)
 	}
 }

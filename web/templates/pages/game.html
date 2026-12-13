@@ -1,0 +1,56 @@
+{{define "content"}}
+{{$d := .Data}}
+<nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb"><a href="/" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Servers</a> / <a href="/servers/{{$d.S.ID}}" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{{$d.S.Name}}</a> / Game settings</nav>
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Game settings</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">These are the lines of the server's <span class="font-mono">server.properties</span> file. A change is used from the next start of the server. A wrong value can stop the server from starting: change it back here and start again.</p>
+</div>
+
+{{template "form-error" .Error}}
+<form method="post" action="/servers/{{$d.S.ID}}/game" class="max-w-4xl space-y-6">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{range $d.Groups}}
+  <fieldset class="card space-y-4 p-5">
+    <legend class="sr-only">{{.Title}}</legend>
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white" aria-hidden="true">{{.Title}}</h2>
+    <div class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+      {{range .Fields}}
+      <div>
+        {{if eq .P.Kind 0}}
+        <input type="hidden" name="has.{{.P.Key}}" value="1" {{if .Closed}}disabled{{end}}>
+        <label class="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+          <input type="checkbox" name="p.{{.P.Key}}" value="true" class="mt-0.5 size-4 rounded border-slate-300 accent-emerald-600" {{if eq .Value "true"}}checked{{end}} {{if .Closed}}disabled{{end}}>
+          <span>{{.P.Label}}</span>
+        </label>
+        {{else}}
+        <label for="p.{{.P.Key}}" class="field-label">{{.P.Label}}</label>
+        {{if eq .P.Kind 2}}
+        <select id="p.{{.P.Key}}" name="p.{{.P.Key}}" class="field" {{if .Closed}}disabled{{end}}>
+          {{$v := .Value}}{{range .P.Options}}<option value="{{.}}" {{if eq . $v}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        {{else if eq .P.Kind 1}}
+        <input id="p.{{.P.Key}}" name="p.{{.P.Key}}" type="number" value="{{.Value}}" min="{{.P.Min}}" max="{{.P.Max}}" step="1" class="field" required {{if .Closed}}disabled{{end}}>
+        {{else}}
+        <input id="p.{{.P.Key}}" name="p.{{.P.Key}}" type="text" value="{{.Value}}" class="field" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" {{if .Closed}}disabled{{end}}>
+        {{end}}
+        {{end}}
+        <p class="field-help">{{if .Closed}}A parent has not allowed this. {{end}}{{.P.Help}}{{if .P.Help}} {{end}}<span class="font-mono">{{.P.Key}}</span>{{if eq .P.Kind 1}}, {{.P.Min}} to {{.P.Max}}{{end}}</p>
+      </div>
+      {{end}}
+    </div>
+  </fieldset>
+  {{end}}
+
+  <div class="card space-y-3 p-5">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Extra lines</h2>
+    <label for="extra" class="field-help">Any other line of <span class="font-mono">server.properties</span>, one <span class="font-mono">key=value</span> a line. Use this for settings of newer Minecraft versions that have no field above.</label>
+    <textarea id="extra" name="extra" rows="6" class="field font-mono" autocomplete="off" autocapitalize="none" spellcheck="false">{{$d.Extra}}</textarea>
+    <p class="field-help">Not possible here: who can join (online mode, allow list), signed chat, ports, remote console and operator levels. Those belong to the parent controls. To take an extra line out of the server again, set it to the value you want; deleting the line here leaves the server's last value.</p>
+  </div>
+
+  <div class="flex gap-2">
+    <button type="submit" class="btn-primary">Save</button>
+    <a href="/servers/{{$d.S.ID}}" class="btn-secondary">Cancel</a>
+  </div>
+</form>
+{{end}}

@@ -195,6 +195,8 @@ func (s *Server) routes() []route {
 		{"GET /addons/find", accessUser, s.handleAddonFind},
 		{"GET /addons/find/{project}", accessUser, s.handleAddonProject},
 		{"POST /addons/requests", accessUser, s.handleAddonRequest},
+		{"GET /servers/{id}/game", accessUser, s.handleGameSettings},
+		{"POST /servers/{id}/game", accessUser, s.handleGameSettingsSave},
 		{"POST /servers/{id}/addons", accessUser, s.handleServerAddonAdd},
 		{"POST /servers/{id}/addons/{addon}/remove", accessUser, s.handleServerAddonRemove},
 		{"POST /library/requests/{id}/approve", accessParent, s.handleAddonApprove},

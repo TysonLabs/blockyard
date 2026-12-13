@@ -36,6 +36,12 @@ type Settings struct {
 	// AllowPartialChat lets a server manager create server types whose
 	// private messages are not known to reach the server log.
 	AllowPartialChat bool
+	// AllowCommandBlocks lets a server manager turn command blocks on. A
+	// command block can print lines that look like chat.
+	AllowCommandBlocks bool
+	// AllowResourcePacks lets a server manager set a resource pack: a
+	// download link that every player's game is offered.
+	AllowResourcePacks bool
 }
 
 // DefaultSettings are the settings of a new install.
@@ -104,15 +110,17 @@ func (s Settings) encode() map[string]string {
 		return "0"
 	}
 	return map[string]string{
-		"eula_accepted":      b(s.EULAAccepted),
-		"image":              s.Image,
-		"public_host":        s.PublicHost,
-		"max_servers":        strconv.Itoa(s.MaxServers),
-		"max_running":        strconv.Itoa(s.MaxRunning),
-		"max_memory_mb":      strconv.Itoa(s.MaxMemoryMB),
-		"port_first":         strconv.Itoa(s.PortFirst),
-		"port_count":         strconv.Itoa(s.PortCount),
-		"allow_partial_chat": b(s.AllowPartialChat),
+		"eula_accepted":        b(s.EULAAccepted),
+		"image":                s.Image,
+		"public_host":          s.PublicHost,
+		"max_servers":          strconv.Itoa(s.MaxServers),
+		"max_running":          strconv.Itoa(s.MaxRunning),
+		"max_memory_mb":        strconv.Itoa(s.MaxMemoryMB),
+		"port_first":           strconv.Itoa(s.PortFirst),
+		"port_count":           strconv.Itoa(s.PortCount),
+		"allow_partial_chat":   b(s.AllowPartialChat),
+		"allow_command_blocks": b(s.AllowCommandBlocks),
+		"allow_resource_packs": b(s.AllowResourcePacks),
 	}
 }
 
@@ -149,6 +157,8 @@ func decodeSettings(rows map[string]string) (Settings, error) {
 	}
 	flag("eula_accepted", &s.EULAAccepted)
 	flag("allow_partial_chat", &s.AllowPartialChat)
+	flag("allow_command_blocks", &s.AllowCommandBlocks)
+	flag("allow_resource_packs", &s.AllowResourcePacks)
 	num("max_servers", &s.MaxServers)
 	num("max_running", &s.MaxRunning)
 	num("max_memory_mb", &s.MaxMemoryMB)

@@ -18,6 +18,10 @@ Servers, parent limits and the deleted-servers page are built; see
 [operations.md](operations.md). Still planned:
 
 - A console: send a command to a running server, and see the log update live.
+- Game rules (keep inventory, daylight cycle and the like) on the game settings page.
+  They are commands, not lines of the settings file, so they need the same path as the
+  console.
+- An editor for the config files of plugins and mods.
 - Forge and NeoForge server types.
 - A full start, a join and the allow-list sync checked on a home network (the checklist is
   in [operations.md](operations.md)).

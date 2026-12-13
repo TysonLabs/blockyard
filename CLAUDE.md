@@ -58,6 +58,10 @@ The gate is `make vet && make test && make build && make css-check`.
   the log into the archive, remove). Never remove a server's container another way. The
   parser (`internal/chatlog`) only knows formats captured from real servers
   (`testdata/`); add a capture before you add a pattern.
+- **Game settings: everything is open except the parent's controls.** A line of
+  `server.properties` is built only by `store.PropertyLines`, which ends with the locked
+  keys. Close a key in `lockedProps`; never send a property from another place, and never
+  give the image a variable for a key that is also a custom line.
 - **Only a parent's approval puts a file in the add-on library**, and a server takes files
   only from the library. Facts about a file come from the catalogue's answer, never from
   the browser. A file is kept only when its size and SHA-512 match the approved request.
