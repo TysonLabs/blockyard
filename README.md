@@ -47,7 +47,10 @@ Early. This build has:
   is on the public file listener, under a random link.
 - **Pack creator.** Paint the game's block and item pictures in the browser and build a
   texture pack from them. Blockyard gets the game's own pictures from Mojang for the
-  Minecraft version you choose. A pack built there is in the library at once.
+  Minecraft version you choose. A pack built there is in the library at once. The painter
+  shows the picture side by side and on a block while you paint. Pictures also go out to
+  GIMP or another program and come back as PNG files or a zip, and a short guide in the
+  portal explains how a pack works.
 
 A console, Bedrock players and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).

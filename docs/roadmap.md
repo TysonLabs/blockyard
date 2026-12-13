@@ -92,8 +92,10 @@ join pages with a modpack file are built.
 - A warning when a pack's format does not fit the server's Minecraft version.
 - Join pages: mods that only a player's game uses (for example a shader loader), which
   the server library does not hold today; a pinned Fabric loader version per server.
+- Pack creator: layers, a selection to move or copy, copy from another picture, a view
+  of the pack in a small 3D scene.
 - Pack creator: moving pictures (water, lava), larger pictures, mob and screen pictures,
-  the pack's own icon, and a copy of a picture from another pack or a file.
+  the pack's own icon, and a copy of a picture from another pack.
 
 ### Also planned
 

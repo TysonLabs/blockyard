@@ -206,7 +206,14 @@ type route struct {
 // the portal, may take.
 const uploadTime = 20 * time.Minute
 
-var uploads = map[string]int64{"POST /packs": pack.MaxBytes + 1<<20}
+var uploads = map[string]int64{
+	"POST /packs": pack.MaxBytes + 1<<20,
+	// Pictures made in another program.
+	"POST /creator/{id}/upload": maxPictureUpload + 1<<20,
+	// The painter sends its picture in a form; a fine picture is larger
+	// than an ordinary form may be.
+	"POST /creator/{id}/paint": 1 << 20,
+}
 
 // routes is the whole route table. Every route states its access level, and
 // TestRoutes_AccessMatrix walks this list, so a new route cannot skip it.
@@ -278,7 +285,10 @@ func (s *Server) routes() []route {
 		// The pack creator: paint the game's pictures, build a pack.
 		{"GET /creator", accessUser, s.handleCreator},
 		{"POST /creator", accessUser, s.handleCreatorNew},
+		{"GET /creator/guide", accessUser, s.handleCreatorGuide},
 		{"GET /creator/{id}", accessUser, s.handleProject},
+		{"GET /creator/{id}/export", accessUser, s.handleProjectExport},
+		{"POST /creator/{id}/upload", accessUser, s.handleProjectUpload},
 		{"GET /creator/{id}/texture", accessUser, s.handleProjectTexture},
 		{"GET /creator/{id}/paint", accessUser, s.handlePaint},
 		{"POST /creator/{id}/paint", accessUser, s.handlePaintSave},

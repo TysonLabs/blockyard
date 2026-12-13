@@ -238,13 +238,22 @@ play its sounds.
 
 - **No approval step.** A pack built in the creator is in the library at once. Every
   file in it is a picture that Blockyard decoded and wrote again itself, at a path the
-  game has, plus a `pack.mcmeta` that Blockyard wrote. Nothing in it comes from a file
-  that somebody uploaded. A parent can look at it on the pack page and take it out.
+  game has, plus a `pack.mcmeta` that Blockyard wrote. No byte in it comes from a file
+  that somebody uploaded: an uploaded picture is decoded and written again, like a
+  painted one. A parent can look at it on the pack page and take it out.
   A new build of the same pack is a new library pack; it does not return to a server
   that a parent took it off.
-- **What the browser sends** is a PNG as text. It is refused unless it decodes as a PNG
-  of exactly the size of the game's picture. The size is read before the picture is
-  decoded. Only the pixels are kept.
+- **What comes in** is a PNG, from the painter or from a file. It is refused unless it
+  decodes as a square PNG of a size its texture takes: the game's, or 2, 4 or 8 times
+  as fine, at most 128 by 128. The size is read before the picture is decoded. Only the
+  pixels are kept.
+- **What a picture shows is not checked.** A person can paint anything, and with an
+  upload can put any small picture on a block. Players of a server see it. A parent
+  sees every picture on the pack's page in the library.
+- **Uploads.** One upload: at most 300 files and 24 MB. A zip: at most 6,000 entries
+  are looked at, an entry over 256 KB is skipped, and at most 96 MB are read out of the
+  zips of one upload. A zip is never unpacked to the disk; an entry's name is used only
+  to find the game's picture it is meant for. File names are shown as plain text.
 - **Where a picture can go.** Only to a block or item picture that the chosen version's
   game file has. The path is checked against a fixed pattern and then against the file.
 - **Outbound.** Blockyard fetches the game file from Mojang (`piston-meta.mojang.com`,

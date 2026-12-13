@@ -25,9 +25,12 @@ type Games interface {
 const (
 	msgNoCreator = "The pack creator is turned off on this installation."
 	msgNoGame    = "The game's pictures could not be fetched from Mojang right now. Try again in a moment."
-	// maxPaintSide is the largest picture the painter opens. Larger ones
-	// are animations or special pictures.
-	maxPaintSide = 64
+	// maxGameSide is the largest picture of the game that the creator
+	// handles. Larger ones are animations or special pictures.
+	maxGameSide = 64
+	// maxPaintSide is the largest picture a person may make for one of
+	// those: the game's size, or 2, 4 or 8 times as fine.
+	maxPaintSide = 128
 	// gameTime is how long the first fetch of a game file may take.
 	gameTime = 10 * time.Minute
 )
@@ -166,6 +169,8 @@ type projectTile struct {
 }
 
 type projectView struct {
+	// Upload is the outcome of an upload that was just made, or nil.
+	Upload  *uploadResult
 	P       *store.Project
 	Kind    string
 	Tiles   []projectTile
@@ -174,7 +179,93 @@ type projectView struct {
 	Items   int
 }
 
-func paintable(t vanilla.Texture) bool { return t.W == t.H && t.W <= maxPaintSide }
+func paintable(t vanilla.Texture) bool { return t.W == t.H && t.W <= maxGameSide }
+
+// sizesFor lists the sides a person's picture for t may have: the game's
+// own, and 2, 4 and 8 times as fine, up to maxPaintSide. Packs with finer
+// pictures ("32x", "64x") are common; the game scales each picture to its
+// block.
+func sizesFor(t vanilla.Texture) []int {
+	var out []int
+	for k := 1; k <= 8 && t.W*k <= maxPaintSide; k *= 2 {
+		out = append(out, t.W*k)
+	}
+	return out
+}
+
+func sizeOK(t vanilla.Texture, w, h int) bool {
+	if w != h {
+		return false
+	}
+	for _, side := range sizesFor(t) {
+		if side == w {
+			return true
+		}
+	}
+	return false
+}
+
+// Outcomes of takePicture.
+const (
+	tookSaved = "saved" // stored as the person's picture
+	tookSame  = "same"  // the game's own picture: nothing to store
+	tookReset = "reset" // the game's own picture, and a painted one was dropped
+	tookKept  = "kept"  // the person's picture as it is stored already
+)
+
+// errPictureSize: the picture is a PNG, but not of a size this texture takes.
+var errPictureSize = errors.New("picture size")
+
+// takePicture stores a PNG a person made (in the painter or in another
+// program) as the project's picture for t. The bytes are decoded and
+// written again; what is stored is a picture that Blockyard made.
+// wasPainted says whether the project has a picture for t now. Errors:
+// store.ErrBadTexture (not a PNG), errPictureSize, the store's own.
+func (s *Server) takePicture(ctx context.Context, p *store.Project, game *vanilla.Game, t vanilla.Texture, data []byte, wasPainted bool) (string, error) {
+	w, h, err := pack.PNGSize(data)
+	if err != nil {
+		return "", store.ErrBadTexture
+	}
+	if !sizeOK(t, w, h) {
+		return "", errPictureSize
+	}
+	clean, err := pack.CleanPNG(data, w, h)
+	if err != nil {
+		return "", store.ErrBadTexture
+	}
+	// A picture that is the game's own again is not a painted picture.
+	if w == t.W {
+		if orig, err := game.Read(t.Path); err == nil {
+			if same, err := pack.CleanPNG(orig, t.W, t.H); err == nil && bytes.Equal(same, clean) {
+				if !wasPainted {
+					return tookSame, nil
+				}
+				if err := s.store.ResetTexture(ctx, p.ID, t.Path); err != nil {
+					return "", err
+				}
+				return tookReset, nil
+			}
+		}
+	}
+	if wasPainted {
+		if have, err := s.store.Texture(ctx, p.ID, t.Path); err == nil && bytes.Equal(have, clean) {
+			return tookKept, nil
+		}
+	}
+	if err := s.store.SaveTexture(ctx, p.ID, t.Path, clean); err != nil {
+		return "", err
+	}
+	return tookSaved, nil
+}
+
+// sizeSentence says which sizes a picture for t may have.
+func sizeSentence(t vanilla.Texture) string {
+	var parts []string
+	for _, side := range sizesFor(t) {
+		parts = append(parts, strconv.Itoa(side)+" by "+strconv.Itoa(side))
+	}
+	return "The picture must be square: " + strings.Join(parts, ", ") + " pixels."
+}
 
 func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 	p, game := s.project(w, r)
@@ -184,7 +275,7 @@ func (s *Server) handleProject(w http.ResponseWriter, r *http.Request) {
 	s.renderProject(w, r, http.StatusOK, p, game, "")
 }
 
-func (s *Server) renderProject(w http.ResponseWriter, r *http.Request, status int, p *store.Project, game *vanilla.Game, errText string) {
+func (s *Server) renderProject(w http.ResponseWriter, r *http.Request, status int, p *store.Project, game *vanilla.Game, errText string, upload ...*uploadResult) {
 	painted, err := s.store.Painted(r.Context(), p.ID, false)
 	if err != nil {
 		s.log.Error("painted list failed", "error", err)
@@ -196,6 +287,13 @@ func (s *Server) renderProject(w http.ResponseWriter, r *http.Request, status in
 		stamps[t.Path] = t.UpdatedAt
 	}
 	view := projectView{P: p, Kind: "block"}
+	if len(upload) == 1 {
+		view.Upload = upload[0]
+		// The count on the page is of after the upload.
+		if fresh, err := s.store.ProjectByID(r.Context(), p.ID); err == nil {
+			view.P = fresh
+		}
+	}
 	if r.URL.Query().Get("kind") == "item" {
 		view.Kind = "item"
 	}
@@ -264,6 +362,12 @@ func (s *Server) handleProjectTexture(w http.ResponseWriter, r *http.Request) {
 	// A painted picture has its own address (v=), so the browser may keep
 	// what it got: a pack's page shows about a thousand of these.
 	h.Set("Cache-Control", "private, max-age=3600")
+	if r.URL.Query().Get("dl") == "1" {
+		// A download to edit in another program, under the name the game
+		// knows the picture by. The name is letters, digits and _ only.
+		h.Set("Content-Disposition", `attachment; filename="`+t.Name+`.png"`)
+		h.Set("Cache-Control", "no-store")
+	}
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	w.Write(data)
@@ -274,6 +378,11 @@ type paintView struct {
 	T       vanilla.Texture
 	Painted bool
 	Stamp   int64
+	// Side is the side of the picture as it is now: the game's, or the
+	// finer one of the person's picture.
+	Side int
+	// Sizes are the sides the picture may have.
+	Sizes []int
 }
 
 func (s *Server) handlePaint(w http.ResponseWriter, r *http.Request) {
@@ -290,9 +399,12 @@ func (s *Server) handlePaint(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderPaint(w http.ResponseWriter, r *http.Request, status int, p *store.Project, t vanilla.Texture, errText string) {
-	view := paintView{P: p, T: t, Stamp: s.now().UnixMilli()}
-	if _, err := s.store.Texture(r.Context(), p.ID, t.Path); err == nil {
+	view := paintView{P: p, T: t, Stamp: s.now().UnixMilli(), Side: t.W, Sizes: sizesFor(t)}
+	if data, err := s.store.Texture(r.Context(), p.ID, t.Path); err == nil {
 		view.Painted = true
+		if w, h, err := pack.PNGSize(data); err == nil && sizeOK(t, w, h) {
+			view.Side = w
+		}
 	}
 	s.render(w, r, status, "app", "paint", pageData{Title: t.Name, ActiveNav: "creator", Error: errText, Data: view})
 }
@@ -328,32 +440,12 @@ func (s *Server) handlePaintSave(w http.ResponseWriter, r *http.Request) {
 		s.renderPaint(w, r, http.StatusUnprocessableEntity, p, t, sentence(store.ErrBadTexture))
 		return
 	}
-	clean, err := pack.CleanPNG(sent, t.W, t.H)
-	if err != nil {
-		s.renderPaint(w, r, http.StatusUnprocessableEntity, p, t, sentence(store.ErrBadTexture))
-		return
-	}
-	// A picture that is the game's own again is not a painted picture.
-	if orig, err := game.Read(t.Path); err == nil {
-		if same, err := pack.CleanPNG(orig, t.W, t.H); err == nil && bytes.Equal(same, clean) {
-			_, err := s.store.Texture(r.Context(), p.ID, t.Path)
-			wasPainted := err == nil
-			if err := s.store.ResetTexture(r.Context(), p.ID, t.Path); err != nil {
-				s.log.Error("texture reset failed", "error", err)
-				s.renderPaint(w, r, http.StatusInternalServerError, p, t, msgSaveFail)
-				return
-			}
-			if wasPainted {
-				s.setFlash(w, "texture_reset")
-			} else {
-				s.setFlash(w, "texture_same")
-			}
-			http.Redirect(w, r, back, http.StatusSeeOther)
-			return
-		}
-	}
-	err = s.store.SaveTexture(r.Context(), p.ID, t.Path, clean)
+	_, perr := s.store.Texture(r.Context(), p.ID, t.Path)
+	took, err := s.takePicture(r.Context(), p, game, t, sent, perr == nil)
 	switch {
+	case errors.Is(err, errPictureSize):
+		s.renderPaint(w, r, http.StatusUnprocessableEntity, p, t, sizeSentence(t))
+		return
 	case errors.Is(err, store.ErrNotFound):
 		s.renderError(w, r, http.StatusNotFound, "There is no such pack in the creator.")
 		return
@@ -365,7 +457,10 @@ func (s *Server) handlePaintSave(w http.ResponseWriter, r *http.Request) {
 		s.renderPaint(w, r, http.StatusInternalServerError, p, t, msgSaveFail)
 		return
 	}
-	s.setFlash(w, "texture_saved")
+	if took == tookKept {
+		took = tookSame
+	}
+	s.setFlash(w, "texture_"+took)
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
