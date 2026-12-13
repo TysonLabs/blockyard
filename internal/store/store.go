@@ -95,7 +95,7 @@ func (s *Store) nowMillis() int64 { return s.now().UnixMilli() }
 
 // tx runs fn in a write transaction and commits when fn returns nil.
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
