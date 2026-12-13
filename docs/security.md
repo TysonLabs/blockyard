@@ -183,6 +183,27 @@ Limits:
 - An operator can run `/whitelist off` or `/op` inside the game. On Paper that command is
   in the chat archive. The allow list is set again from the page at the next start.
 
+## Texture packs
+
+A pack is somebody else's file, and later every player's game will show its pictures and
+play its sounds.
+
+- **Who decides.** A pack that a server manager imports waits for a parent. The pack page
+  shows the pictures, plays the sounds and lists every file, so a parent can look before
+  approving. A parent's own import needs no second step.
+- **What a pack may hold.** Pictures (`.png`), sounds (`.ogg`), fonts and text files. A
+  zip with any other kind of file is refused, with the file's name. So a pack cannot
+  carry a program, a web page or another zip.
+- **Handling.** Blockyard never unpacks a pack to disk and never runs anything from it.
+  Names with `..`, a leading `/`, a backslash or control characters are refused. Entries
+  are read with a size limit, so a zip that unpacks to a huge size costs nothing.
+- **Showing.** A picture or sound goes to the browser with a fixed type and a policy that
+  lets it run nothing. Names and descriptions from a pack are escaped like all text.
+- **Limits.** 250 MB a pack (the game's own limit), 20,000 files, 100 packs, 10 waiting.
+
+Not checked: what the pictures show and what the sounds say. That is the parent's look.
+A `.png` is not decoded, so a file that is not a real picture shows as a broken picture.
+
 ## Add-on library
 
 A plugin or mod is a program. It runs inside the server's container with full access to
@@ -227,7 +248,7 @@ The limits (64 MB a file, 500 library entries, 50 waiting requests, 40 add-ons a
   reached, account create, disable, enable and password change (including from the host
   command line); server create, change, start, stop, restart, delete, restore and world
   removal; every settings change with the old and the new value; watch words added and
-  removed; game settings with the old and the new value; add-on request, approve, decline and retire; add-on added to or removed from a
+  removed; game settings with the old and the new value; pack import, approval, decline and removal; add-on request, approve, decline and retire; add-on added to or removed from a
   server.
 - A failed sign-in records the account name only when that account exists, plus the
   address. Text typed into the username box for an unknown account is never stored, because

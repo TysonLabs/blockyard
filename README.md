@@ -32,6 +32,9 @@ Early. This build has:
 - **Game settings.** A server manager can change every line of a server's
   `server.properties`, except the lines that carry the parent's controls (who can join,
   signed chat, network doors). Command blocks and resource packs need a parent's switch.
+- **Texture packs.** Import a resource pack as a zip. Blockyard checks it and shows its
+  pictures and sounds. A pack that a server manager imports waits for a parent. Using a
+  pack on a server and a pack creator are **not built yet**.
 
 A console, Bedrock players and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).

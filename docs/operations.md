@@ -243,6 +243,34 @@ Notes:
 - Who can join, signed chat, ports, the remote console and operator levels cannot be
   changed here. See [security.md](security.md).
 
+## Texture packs
+
+**Texture packs** in the menu is the family's library of resource packs.
+
+To import a pack:
+
+1. Select the zip file. It must have `pack.mcmeta` at its top, not inside a folder.
+2. Give it a name, or leave the name empty to use the file's name.
+3. Select **Import**.
+
+A parent's import is in the library at once. A server manager's import waits.
+
+To decide on a waiting pack (parent):
+
+1. Select **Look inside**. The page shows every picture, plays every sound and lists the
+   other files.
+2. Select **Approve** or **Decline**. A declined pack's file is deleted.
+
+**Take out** removes a pack from the library and deletes its file.
+
+If a pack is refused, the message names the reason. The common ones:
+
+- The zip holds a folder with the pack in it. Zip the contents of that folder.
+- The zip holds a file the game does not use (for example `.DS_Store` or a `.psd`).
+  Take it out and zip again.
+
+Servers cannot use a pack yet. That comes with the next release.
+
 ## Add-ons
 
 The **Add-ons** page is the family library of plugins (for Paper servers) and mods (for

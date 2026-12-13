@@ -62,6 +62,11 @@ The gate is `make vet && make test && make build && make css-check`.
   `server.properties` is built only by `store.PropertyLines`, which ends with the locked
   keys. Close a key in `lockedProps`; never send a property from another place, and never
   give the image a variable for a key that is also a custom line.
+- **A pack is somebody else's file.** Only `internal/pack` reads a pack zip. Never unpack
+  one to disk, never serve an entry with a type taken from the pack, and never add a file
+  kind to `allowedExt` that a browser or an operating system would run.
+- **Upload routes are listed in `uploads`.** A new one needs an entry there; the body is
+  read only after the access check.
 - **Only a parent's approval puts a file in the add-on library**, and a server takes files
   only from the library. Facts about a file come from the catalogue's answer, never from
   the browser. A file is kept only when its size and SHA-512 match the approved request.

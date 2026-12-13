@@ -174,6 +174,26 @@ says so.
 To add a known setting, add a `Prop` to `PropCatalog`. To close a key, add it to
 `lockedProps`. A stored extra line that is closed later is left out at the next start.
 
+## Texture packs
+
+A resource pack is a zip that players' games download. This layer is the library only;
+no server uses a pack yet.
+
+- `internal/pack` checks a zip without unpacking it to disk: `pack.mcmeta` at the top
+  with a pack format, clean entry names, no file twice, the game's files under `assets/` or under an overlay
+  folder that `pack.mcmeta` names, only the kinds of file the game
+  reads (pictures, sounds, fonts, text), and limits on size and file count. It reads
+  single entries with a size limit for the pack page.
+- `internal/store/packs.go` and table `packs` (migration `0006`) hold the library. A pack
+  is `pending`, `approved`, `declined` or `retired`. `ImportPack` reads the sender's role
+  inside its transaction: a parent's import is approved at once, any other waits.
+- The file is `<data>/packs/<sha256>.zip`. The SHA-1 is stored for the game, which
+  uses it to know a pack it already has. A declined or retired pack's file is deleted.
+- `POST /packs` is the only upload route (`uploads` in `internal/web/server.go`). Its
+  body is read after the access check, so a request without an account stores nothing.
+- `GET /packs/{id}/file` serves one picture or sound of a pack with a fixed content type,
+  `nosniff` and a sandboxing policy. Text files of a pack are listed, never served.
+
 ## Add-on library
 
 Tables (migration `0004`): `addons` (one approved file), `addon_requests` (what was asked,

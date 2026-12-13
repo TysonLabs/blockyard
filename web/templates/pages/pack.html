@@ -1,0 +1,77 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$p := $d.P}}
+{{$isParent := eq .User.Role "parent"}}
+<nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb"><a href="/packs" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Texture packs</a> / {{$p.Name}}</nav>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div class="min-w-0">
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{$p.Name}}
+      {{if eq $p.Status "pending"}}<span class="pill pill-neutral">Waits for a parent</span>{{else if eq $p.Status "approved"}}<span class="pill pill-success">In the library</span>{{else}}<span class="pill pill-neutral">{{$p.Status}}</span>{{end}}
+    </h1>
+    {{if $p.Description}}<p class="text-sm font-medium text-slate-500 dark:text-slate-400">{{$p.Description}}</p>{{end}}
+  </div>
+  <div class="flex flex-wrap gap-2">
+    {{if not $d.NoFile}}<a href="/packs/{{$p.ID}}/download" class="btn-secondary">{{template "icon-arrow-down-tray" "size-4"}} Download</a>{{end}}
+    {{if and $isParent (eq $p.Status "pending")}}
+    <form method="post" action="/library/packs/{{$p.ID}}/decline">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">Decline</button>
+    </form>
+    <form method="post" action="/library/packs/{{$p.ID}}/approve">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-primary">Approve</button>
+    </form>
+    {{end}}
+  </div>
+</div>
+
+<dl class="card grid grid-cols-2 gap-x-6 gap-y-3 p-5 text-sm sm:grid-cols-4">
+  <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Sent by</dt><dd class="text-slate-900 dark:text-white">{{$p.CreatedName}}</dd></div>
+  <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Size</dt><dd class="text-slate-900 dark:text-white">{{filesize $p.Size}}, {{$p.Files}} files</dd></div>
+  <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pack format</dt><dd class="text-slate-900 dark:text-white">{{$d.Formats}}</dd></div>
+  <div><dt class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">SHA-1</dt><dd class="break-all font-mono text-xs text-slate-900 dark:text-white">{{$p.SHA1}}</dd></div>
+</dl>
+
+{{if $d.NoFile}}
+<p class="card p-5 text-sm text-slate-600 dark:text-slate-400">This pack's file is not kept any more.</p>
+{{else}}
+{{if $d.Hidden}}<p class="text-sm text-slate-600 dark:text-slate-400">This pack is large: {{$d.Hidden}} files are not shown here. Download the zip to see all of it.</p>{{end}}
+
+{{if $d.Images}}
+<div class="card p-5">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Pictures</h2>
+  <ul class="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-6 lg:grid-cols-8">
+    {{range $d.Images}}
+    <li class="min-w-0">
+      <img src="/packs/{{$p.ID}}/file?name={{.Name}}" alt="" loading="lazy" class="aspect-square w-full rounded-lg border border-slate-200 bg-slate-100 object-contain [image-rendering:pixelated] dark:border-slate-700 dark:bg-slate-800">
+      <p class="mt-1 truncate text-xs text-slate-600 dark:text-slate-400" title="{{.Name}}">{{basename .Name}}</p>
+    </li>
+    {{end}}
+  </ul>
+</div>
+{{end}}
+
+{{if $d.Sounds}}
+<div class="card p-5">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Sounds</h2>
+  <ul class="mt-3 space-y-3">
+    {{range $d.Sounds}}
+    <li class="flex flex-wrap items-center gap-3">
+      <audio controls preload="none" src="/packs/{{$p.ID}}/file?name={{.Name}}" class="h-8 max-w-full"></audio>
+      <span class="min-w-0 break-all text-xs text-slate-600 dark:text-slate-400">{{.Name}}</span>
+    </li>
+    {{end}}
+  </ul>
+</div>
+{{end}}
+
+{{if $d.Others}}
+<div class="card p-5">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Other files</h2>
+  <ul class="mt-3 columns-1 gap-6 text-xs text-slate-600 sm:columns-2 dark:text-slate-400">
+    {{range $d.Others}}<li class="break-all">{{.Name}} <span class="text-slate-400 dark:text-slate-500">{{filesize .Size}}</span></li>{{end}}
+  </ul>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -81,6 +81,18 @@ The archive, the parent page, filters and watch words are built; see
 - The archive stores each entry with its source (chat, command, voice transcript), so voice
   adds a source and not a second system.
 
+### 6. Texture packs and files for friends
+
+The pack library (import, checks, a parent's approval) is built.
+
+- A public file listener: a second, small listener that serves only pack files and join
+  pages under long random names, never the portal. It needs one port forward.
+- Use a library pack on a server: Blockyard sets the pack's link and SHA-1 itself.
+- A join page per server for friends: the address, the Minecraft version and, for a
+  Fabric server, a modpack file (`.mrpack`) that installs the server's mods from Modrinth.
+- A pack creator: paint block and item textures in the browser over the game's own, which
+  Blockyard fetches from Mojang on the host. A pack made there needs no approval.
+
 ### Also planned
 
 - Done: run as a launchd service on a Mac from a released build, with an update
