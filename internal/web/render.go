@@ -60,6 +60,10 @@ var flashes = map[string]flash{
 	"join_removed":         {"success", "The join page is gone. Its link no longer works."},
 	"server_pack_saved":    {"success", "Texture pack saved. It is used from the next start of the server."},
 	"settings_saved":       {"success", "Settings saved."},
+	"review_saved":         {"success", "Chat review settings saved."},
+	"review_started":       {"success", "A review was asked for. Load this page again in a minute. When there is no new chat, nothing is sent."},
+	"review_notify_ok":     {"success", "A test notification was sent. Look at your phone."},
+	"review_model_ok":      {"success", "The model answered in the right form."},
 	"word_added":           {"success", "Watch word added."},
 	"game_saved":           {"success", "Game settings saved. They are used from the next start of the server."},
 	"addon_requested":      {"success", "Your request is with a parent now."},
@@ -114,6 +118,7 @@ func loadPages() (*pageSet, error) {
 	funcs := template.FuncMap{
 		"asset":       func(name string) string { return ps.asset(name) },
 		"datetime":    ps.datetime,
+		"nsToMs":      func(ns int64) int64 { return ns / 1e6 },
 		"initial":     initial,
 		"pill":        pillClass,
 		"gb":          gigabytes,

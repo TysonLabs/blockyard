@@ -216,6 +216,7 @@ var refusals = []error{
 	store.ErrBadPackName, store.ErrBadPackFile, store.ErrPackExists, store.ErrTooManyPending, store.ErrPackLibraryFull, store.ErrPackNotPending,
 	store.ErrPackNotInLibrary, store.ErrBadFilesPort,
 	store.ErrJoinPagesOff, store.ErrBadJoin,
+	store.ErrBadReviewURL, store.ErrBadReviewModel, store.ErrBadReviewInterval, store.ErrBadNtfyURL, store.ErrBadNtfyTopic, store.ErrBadMinSeverity,
 	store.ErrBadProjectName, store.ErrTooManyProjects, store.ErrTooManyTextures, store.ErrBadTexture, store.ErrNothingPainted,
 	store.ErrBadAddon, store.ErrBadReason, store.ErrAlreadyInLibrary, store.ErrAlreadyAsked, store.ErrTooManyRequests,
 	store.ErrLibraryFull, store.ErrNotPending, store.ErrAddonRetired, store.ErrWrongLoader, store.ErrTooManyAddons,

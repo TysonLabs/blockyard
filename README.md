@@ -26,6 +26,11 @@ Early. This build has:
 - **A chat archive for the parent.** What players write on each server (public chat, and
   on Paper servers private messages too), who joined and left, and the commands players
   ran. Search, filters and watch words. Nobody can edit or delete it.
+- **Chat review by a model in your home.** Every few minutes Blockyard sends the new chat
+  lines to a language model that the parent chose, normally one on the host itself. The
+  parent's page shows each batch: when it was sent, whether it worked, and what the model
+  said. A finding, and a review that failed three times in a row, go to the parent's phone
+  through ntfy.
 - **A family add-on library.** A server manager searches Modrinth and asks for a plugin
   (Paper) or a mod (Fabric). A parent approves or declines. Servers can use only what is
   in the library, and Blockyard keeps its own checked copy of every file.

@@ -52,6 +52,9 @@ type Config struct {
 	// Games gets the game's own textures for the pack creator. Nil turns
 	// the creator off.
 	Games Games
+	// Review is the chat review worker. Nil leaves the settings and the
+	// history readable but offers no "run now" and no tests.
+	Review Reviewer
 	// PackDir is where the resource packs are kept. Empty turns imports
 	// off.
 	PackDir string
@@ -284,6 +287,10 @@ func (s *Server) routes() []route {
 		{"GET /chat", accessParent, s.handleChat},
 		{"POST /chat/words", accessParent, s.handleChatWordAdd},
 		{"POST /chat/words/remove", accessParent, s.handleChatWordRemove},
+		{"GET /chat/review", accessParent, s.handleReview},
+		{"POST /chat/review", accessParent, s.handleReviewSave},
+		{"POST /chat/review/run", accessParent, s.handleReviewRun},
+		{"POST /chat/review/test", accessParent, s.handleReviewTest},
 		{"GET /settings", accessParent, s.handleSettings},
 		{"POST /settings", accessParent, s.handleSettingsSave},
 		{"GET /trash", accessParent, s.handleTrash},
