@@ -5,7 +5,7 @@
 <div class="flex flex-wrap items-end justify-between gap-3">
   <div class="min-w-0">
     <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{$p.Name}}</h1>
-    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">For Minecraft {{$p.Version}}. {{$p.Painted}} painted {{if eq $p.Painted 1}}picture{{else}}pictures{{end}}. Select a picture to paint it.</p>
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">For Minecraft {{$p.Version}}. {{$p.Painted}} painted {{if eq $p.Painted 1}}picture{{else}}pictures{{end}}. Select a picture to paint it. <a href="/creator/guide" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">How it works</a></p>
   </div>
   <div class="flex shrink-0 flex-wrap gap-2">
     <form method="post" action="/creator/{{$p.ID}}/delete" data-confirm data-confirm-ok="Delete?">
@@ -21,6 +21,37 @@
 </div>
 
 {{template "form-error" .Error}}
+
+{{with $d.Upload}}
+<div role="status" class="{{if or .Skipped (not .Saved)}}banner-notice{{else}}banner-success{{end}}">
+  <p><strong>{{.Saved}} {{if eq .Saved 1}}picture is{{else}}pictures are{{end}} now yours.</strong>{{if .Same}} {{.Same}} {{if eq .Same 1}}was{{else}}were{{end}} not changed, so there was nothing to do.{{end}}{{if .Saved}} Press "Build the pack" to use them.{{end}}</p>
+  {{if .Skipped}}
+  <p class="mt-2">Not used:</p>
+  <ul class="list-disc ps-5">
+    {{range .Skipped}}<li><span class="font-mono">{{.Name}}</span>: {{.Why}}</li>{{end}}
+    {{if .SkippedMore}}<li>and {{.SkippedMore}} more</li>{{end}}
+  </ul>
+  {{end}}
+</div>
+{{end}}
+
+<div class="card space-y-3 p-5">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Use GIMP or another paint program</h2>
+  <p class="text-sm text-slate-600 dark:text-slate-400">Download the pictures, paint them in your program, and upload the PNG files you changed. <a href="/creator/guide#gimp" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">The steps for GIMP</a></p>
+  <div class="flex flex-wrap items-end gap-3">
+    <a href="/creator/{{$p.ID}}/export" class="btn-secondary">{{template "icon-arrow-down-tray" "size-4"}} Download all pictures (zip)</a>
+    <form method="post" action="/creator/{{$p.ID}}/upload" enctype="multipart/form-data" class="flex flex-wrap items-end gap-2">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="kind" value="{{$d.Kind}}">
+      <div>
+        <label for="files" class="sr-only">PNG files, or a zip of the pictures folder</label>
+        <input id="files" name="files" type="file" accept=".png,.zip,image/png,application/zip" multiple required class="block w-full text-sm text-slate-900 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium dark:text-white dark:file:bg-slate-800 dark:file:text-white">
+      </div>
+      <button type="submit" class="btn-secondary">{{template "icon-arrow-up-tray" "size-4"}} Upload pictures</button>
+    </form>
+  </div>
+  <p class="field-help">Choose one or more PNG files: each goes to the {{$d.Kind}} picture with the same name (<span class="font-mono">stone.png</span> to stone). Or choose a zip of the folder you downloaded: pictures you did not change are left alone.</p>
+</div>
 
 <div class="card p-5">
   <p class="text-sm text-slate-600 dark:text-slate-400">"Build the pack" puts your painted pictures into the library as a texture pack. Then choose the pack on a server page. A new build takes the place of the last one on every server that uses it, from that server's next start.</p>

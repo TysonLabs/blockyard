@@ -334,7 +334,9 @@ Prism Launcher, which installs the right Minecraft version, Fabric and the mods.
    that version's pictures from Mojang. The host needs internet access for this step.
 3. Select a block or item picture. Use **Find** to search by name.
 4. Paint it. **Pencil** paints a square, **Eraser** makes it see-through, **Fill** paints
-   an area, **Pick** takes a colour from the picture. **Undo** takes back a step.
+   an area, **Pick** takes a colour from the picture. **Line** and **Box** draw shapes.
+   **Lighter** and **Darker** shade the squares you rub over. **Undo** takes back a step.
+   "In the game" shows the picture nine times side by side and on a block.
 5. Select **Save**. The picture now has a green border on the pack's page.
 6. Select **Build the pack**. The pack goes into the library.
 7. Choose the pack on a server page (see below) and restart the server.
@@ -346,7 +348,42 @@ server's next start. Players get the new pictures when they join again.
 **Remove my picture** on a picture's page brings the game's own picture back.
 **Delete** removes the pack from the creator. A pack that was built stays in the library.
 
+More in the painter:
+
+- **Mirror left and right** paints both halves at once.
+- The arrows move the whole picture; what leaves on one side comes back on the other.
+  Use them to bring a block's edges to the middle and paint them to fit.
+- **Flip** and **Turn** change the whole picture. **Change every colour** and **Lighter
+  or darker** recolour it.
+- **How solid the paint is** makes see-through paint, for glass and ice.
+- **Squares on a side** makes the picture finer: 32, 64 or 128 squares in place of the
+  game's 16. The block stays the same size in the game.
+- Keys: B pencil, E eraser, G fill, I pick, L line, R box, U lighter, D darker.
+
 Moving pictures (water, lava, fire) and large pictures are not offered yet.
+
+#### Paint in GIMP or another program
+
+The page **How texture packs work** (linked on every creator page) explains this to the
+person who paints, with the GIMP settings. In short:
+
+1. Get the pictures out. **Download** on a picture's page gives that picture as a PNG.
+   **Download all pictures (zip)** on the pack's page gives every block and item picture
+   in the folders a pack uses, with your own pictures where you made some.
+2. Paint in the program. Keep the picture square and keep its file name. Export as PNG.
+3. Bring them back:
+   - On a picture's page, choose the PNG and select **Upload**. The file's name does not
+     matter there.
+   - On the pack's page, choose **Blocks** or **Items**, then choose one or more PNG
+     files and select **Upload pictures**. `stone.png` goes to the picture `stone`.
+   - Or zip the folder you downloaded and upload the zip. Pictures that were not
+     changed are left alone.
+4. The page says how many pictures were taken and names each file that was not used,
+   with the reason.
+5. Select **Build the pack**.
+
+A picture may be the game's size or 2, 4 or 8 times as fine, up to 128 by 128 pixels.
+One upload may hold 300 files and 24 MB.
 
 The game files are kept in the `vanilla` folder of the data directory, up to 45 MB a
 version. You can delete that folder while Blockyard is stopped. Blockyard fetches a

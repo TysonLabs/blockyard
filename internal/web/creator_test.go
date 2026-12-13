@@ -166,7 +166,9 @@ func TestCreator_PaintBuildAndUse(t *testing.T) {
 		"not a data URL": base64.StdEncoding.EncodeToString(solidPNG(t, 16, 16, red)),
 		"not base64":     dataURLPrefix + "@@@@",
 		"not a png":      dataURL([]byte("<script>alert(1)</script>")),
-		"wrong size":     dataURL(solidPNG(t, 32, 32, red)),
+		"wrong size":     dataURL(solidPNG(t, 24, 24, red)),
+		"not square":     dataURL(solidPNG(t, 16, 32, red)),
+		"too fine":       dataURL(solidPNG(t, 256, 256, red)),
 		"svg":            "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte("<svg/>")),
 	} {
 		if r := kid.postForm("/creator/1/paint", url.Values{"path": {stonePath}, "png": {bad}}); r.status != http.StatusUnprocessableEntity {

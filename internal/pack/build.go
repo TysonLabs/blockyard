@@ -18,6 +18,16 @@ var ErrBadPicture = errors.New("that is not a picture of the right size")
 // maxSide is the longest side of a picture the creator handles.
 const maxSide = 1024
 
+// PNGSize reads the width and height of a PNG without decoding the
+// picture. A picture with a side over maxSide is refused.
+func PNGSize(data []byte) (w, h int, err error) {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxSide || cfg.Height > maxSide {
+		return 0, 0, ErrBadPicture
+	}
+	return cfg.Width, cfg.Height, nil
+}
+
 // CleanPNG decodes a PNG that came from a browser and writes it again.
 // What is stored and later sent to players is therefore a picture that
 // Blockyard made: no extra chunks, no text, nothing but pixels. A

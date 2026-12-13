@@ -261,12 +261,27 @@ the game.
   `<data>/vanilla/<version>.jar`, so a version is fetched once. The pictures
   (`assets/minecraft/textures/block|item/*.png`) are held in memory; nothing else of the
   file is read. The pack format comes from the file's `version.json`.
-- **The painter** (`web/static/js/creator.js`) is a canvas. It opens square pictures up
-  to 64 by 64; moving pictures and larger ones are not offered. It sends a picture as a
-  PNG data URL in a normal form post.
-- **Saving.** `pack.CleanPNG` decodes what the browser sent and writes a new PNG of the
-  size the game's picture has. The browser's bytes are not kept. A picture that equals
-  the game's own is not stored. The path must be a picture of that version's game file.
+- **The painter** (`web/static/js/creator.js`) is a canvas. It opens the game's square
+  pictures up to 64 by 64; moving pictures and larger ones are not offered. It sends a
+  picture as a PNG data URL in a form post.
+- **Sizes.** A person's picture for a texture may have the game's side or 2, 4 or 8
+  times that, up to 128 (`sizesFor`). The painter can change the side; the page opens a
+  stored picture at the side it has.
+- **Saving.** Every picture, from the painter or from a file, goes through
+  `Server.takePicture`: `pack.PNGSize` reads the size, `pack.CleanPNG` decodes the
+  bytes and writes a new PNG. The bytes that came in are not kept. A picture that equals
+  the game's own is not stored, and one that equals the stored one is not written again.
+  The path must be a picture of that version's game file.
+- **Pictures from another program** (`handlers_creator_files.go`).
+  `GET /creator/{id}/texture?dl=1` sends one picture as a download.
+  `GET /creator/{id}/export` sends every picture the creator handles as a zip, in a
+  pack's folders, with a read-me. `POST /creator/{id}/upload` takes PNG files and zips.
+  A loose PNG goes to the picture of the chosen kind with the file's name; from a
+  picture's page it goes to that picture. In a zip, an entry's path is matched from
+  `assets/minecraft/textures/` on, so a folder name in front does not matter; files
+  that match no picture are named on the page as not used.
+- **The guide** (`GET /creator/guide`, `pages/guide.html`) is fixed text for the person
+  who paints: why a pack works, the steps, and the GIMP settings.
 - **Building.** `pack.Build` writes a zip with `pack.mcmeta` and the painted pictures.
   The same pictures give the same bytes. The zip goes through `pack.Check` like an
   import, then `store.RecordBuild` puts it in the library as `approved` with source

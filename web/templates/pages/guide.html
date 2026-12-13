@@ -1,0 +1,109 @@
+{{define "content"}}
+<nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb"><a href="/creator" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Pack creator</a> / How it works</nav>
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">How texture packs work</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">What a pack is, why your picture shows up in the game, and the steps to make one here or in GIMP.</p>
+</div>
+
+<div class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">Why it works</h2>
+  <p>Minecraft keeps one small picture for every block and item. Each picture has a fixed name and a fixed place, for example:</p>
+  <p class="overflow-x-auto rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs dark:bg-slate-800">assets/minecraft/textures/block/stone.png</p>
+  <p>A texture pack is a zip file with pictures that have <strong>the same names in the same places</strong>. When the game needs the stone picture, it looks in the pack first. If the pack has one, the game uses it. If not, it uses its own. So you only make the pictures you want to change.</p>
+  <p>The name is everything. A picture called <span class="font-mono">my_stone.png</span> does nothing, because the game never asks for it.</p>
+  <p>A pack also holds a small file, <span class="font-mono">pack.mcmeta</span>, that tells the game which Minecraft version the pack is for. Blockyard writes it for you.</p>
+</div>
+
+<div class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">From your picture to your friends' screens</h2>
+  <ol class="list-decimal space-y-1 ps-5">
+    <li><strong>Make a pack</strong> in the Pack creator and choose its Minecraft version.</li>
+    <li><strong>Change pictures.</strong> Paint them here, or in GIMP (below). You can mix both.</li>
+    <li><strong>Build the pack.</strong> Blockyard zips your pictures and puts the pack in the library.</li>
+    <li><strong>Choose the pack</strong> on the server's page, under "Texture pack".</li>
+    <li><strong>Start the server again.</strong> A server reads its pack only when it starts.</li>
+    <li><strong>Join.</strong> The game asks each player to download the pack. Say yes.</li>
+  </ol>
+  <p>After you change more pictures: build again, then start the server again. Players get the new pack the next time they join.</p>
+</div>
+
+<div class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">Rules for a picture</h2>
+  <ul class="list-disc space-y-1 ps-5">
+    <li><strong>PNG.</strong> The game reads no other kind of picture.</li>
+    <li><strong>Square.</strong> Most of the game's pictures are 16 by 16 pixels. Yours can be 16, 32, 64 or 128 pixels a side. More pixels show finer detail; the block stays the same size.</li>
+    <li><strong>Same name</strong> as the game's picture.</li>
+    <li><strong>See-through parts</strong> (glass, leaves, the space around an item) must stay see-through, not white.</li>
+  </ul>
+  <p>Blockyard handles block and item pictures. It does not handle moving pictures (water, fire), mobs or menus yet.</p>
+</div>
+
+<div class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">Paint here</h2>
+  <p>Select a picture on your pack's page. The painter is made for this job:</p>
+  <ul class="list-disc space-y-1 ps-5">
+    <li><strong>In the game.</strong> You see nine pictures side by side and the picture on a block while you paint. Lines where the pictures meet show up at once.</li>
+    <li><strong>The arrows</strong> move the picture and bring its edges to the middle, so you can paint the edges to fit.</li>
+    <li><strong>Lighter and Darker</strong> add light and shadow without choosing new colours.</li>
+    <li><strong>Mirror</strong> paints both halves at once: good for swords, faces and doors.</li>
+    <li><strong>Change every colour</strong> turns a whole picture another colour: blue stone, red grass.</li>
+    <li>Keys: B pencil, E eraser, G fill, I pick, L line, R box, U lighter, D darker, Ctrl+Z undo.</li>
+  </ul>
+</div>
+
+<div id="gimp" class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">Paint in GIMP</h2>
+  <h3 class="font-semibold text-slate-900 dark:text-white">1. Get the pictures out</h3>
+  <ul class="list-disc space-y-1 ps-5">
+    <li>One picture: open it in the Pack creator and press <strong>Download</strong>.</li>
+    <li>All of them: on your pack's page press <strong>Download all pictures (zip)</strong>, then unzip it. Blocks are in <span class="font-mono">assets/minecraft/textures/block</span>, items in <span class="font-mono">…/item</span>.</li>
+  </ul>
+  <h3 class="font-semibold text-slate-900 dark:text-white">2. Set GIMP up for tiny pictures</h3>
+  <p>GIMP is made for photos, so it smooths things. Pixel pictures need hard squares.</p>
+  <ul class="list-disc space-y-1 ps-5">
+    <li><strong>Zoom in:</strong> View &gt; Zoom &gt; 16:1 (1600%). Hold Ctrl and turn the mouse wheel for more or less.</li>
+    <li><strong>Show the squares:</strong> Image &gt; Configure Grid, set the spacing to 1 by 1 pixels. Then View &gt; Show Grid.</li>
+    <li><strong>Use the Pencil (N), not the Paintbrush.</strong> The Paintbrush makes soft edges that look blurry in the game. Set the size to 1.</li>
+    <li><strong>Eraser (Shift+E):</strong> tick "Hard edge". If erasing gives white and not see-through, do Layer &gt; Transparency &gt; Add Alpha Channel.</li>
+    <li><strong>Bucket Fill (Shift+B):</strong> set "Threshold" to 0, so it fills one colour only.</li>
+    <li><strong>Pick a colour from the picture:</strong> the Color Picker (O).</li>
+  </ul>
+  <h3 class="font-semibold text-slate-900 dark:text-white">3. Want finer detail?</h3>
+  <p>Image &gt; Scale Image. Set the width and height to 32, 64 or 128. Set <strong>Interpolation to None</strong>, or the picture turns blurry.</p>
+  <h3 class="font-semibold text-slate-900 dark:text-white">4. Export, do not Save</h3>
+  <ul class="list-disc space-y-1 ps-5">
+    <li><strong>File &gt; Export As</strong> (Shift+Ctrl+E). Keep the name, ending in <span class="font-mono">.png</span>. Press Export.</li>
+    <li>File &gt; Save makes an <span class="font-mono">.xcf</span> file. That is GIMP's own kind, with your layers. Keep it for yourself; the game cannot read it.</li>
+  </ul>
+  <h3 class="font-semibold text-slate-900 dark:text-white">5. Bring the pictures back</h3>
+  <ul class="list-disc space-y-1 ps-5">
+    <li>One picture: on its page, choose the PNG and press <strong>Upload</strong>.</li>
+    <li>Several: on your pack's page press <strong>Upload pictures</strong> and choose the PNG files. Choose "Blocks" or "Items" first. Each file goes to the picture with the same name.</li>
+    <li>Many: zip the whole folder you downloaded and upload the zip. Blockyard takes the pictures you changed and leaves the rest alone.</li>
+  </ul>
+  <p>Then build the pack and start the server again. You can open an uploaded picture in the painter here too, for example to check it on a block.</p>
+</div>
+
+<div class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">My picture does not show in the game</h2>
+  <ul class="list-disc space-y-1 ps-5">
+    <li>Did you press <strong>Build the pack</strong> after the last change?</li>
+    <li>Is the pack chosen on the server's page, and was the server started again?</li>
+    <li>Did the player say yes when the game asked to download the pack? To see the question again, leave the server and join again.</li>
+    <li>Was the upload refused? The file must be a PNG, square, 16, 32, 64 or 128 pixels a side, with the game's name.</li>
+    <li>The picture looks blurry: it was painted with a soft brush or scaled with smoothing. Use the Pencil, and "Interpolation: None".</li>
+    <li>You see lines between blocks: the edges do not fit each other. Look at "In the game" in the painter and use the arrows.</li>
+  </ul>
+</div>
+
+<div class="card max-w-3xl space-y-3 p-5 text-sm text-slate-700 dark:text-slate-300">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-white">Tips for pictures that look good</h2>
+  <ul class="list-disc space-y-1 ps-5">
+    <li><strong>Few colours.</strong> Four to six for one block is plenty. Start from the game's picture and its colours.</li>
+    <li><strong>Light from above.</strong> Make top edges a little lighter and bottom edges a little darker.</li>
+    <li><strong>No single odd pixel.</strong> One bright pixel repeats on every block and becomes a pattern of dots.</li>
+    <li><strong>Check it small.</strong> In the game a block is often only a few pixels wide. Detail that you see at 1600% can vanish.</li>
+    <li><strong>Make a set.</strong> Stone, cobblestone and stone bricks look best when they share colours.</li>
+  </ul>
+</div>
+{{end}}
