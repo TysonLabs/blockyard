@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/TysonLabs/blockyard/internal/pack"
+	"github.com/TysonLabs/blockyard/internal/store"
 )
 
 type upFile struct {
@@ -50,6 +51,40 @@ func zipOf(t *testing.T, files ...upFile) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
+}
+
+func TestCreator_PictureUploadLimits(t *testing.T) {
+	files := make([]*multipart.FileHeader, maxUploadFiles)
+	for i := range files {
+		files[i] = &multipart.FileHeader{Size: int64(maxPictureUpload / maxUploadFiles)}
+	}
+	files[0].Size += maxPictureUpload % maxUploadFiles
+	form := &multipart.Form{File: map[string][]*multipart.FileHeader{"files": files}}
+	if got, ok := pictureUploadFiles(form); !ok || len(got) != maxUploadFiles {
+		t.Fatal("an upload at the file-count and byte limits was refused")
+	}
+
+	form.File["ignored"] = []*multipart.FileHeader{{Size: 0}}
+	if _, ok := pictureUploadFiles(form); ok {
+		t.Fatal("a file part under another field bypassed the 300-file limit")
+	}
+
+	form = &multipart.Form{File: map[string][]*multipart.FileHeader{
+		"files": {{Size: maxPictureUpload}, {Size: 1}},
+	}}
+	if _, ok := pictureUploadFiles(form); ok {
+		t.Fatal("file payloads larger than 24 MiB were accepted")
+	}
+
+	if !zipPictureFits(store.MaxTextureBytes, maxUnzipped-store.MaxTextureBytes) {
+		t.Fatal("a zip picture ending exactly at the unzipped limit was refused")
+	}
+	if zipPictureFits(store.MaxTextureBytes, maxUnzipped-store.MaxTextureBytes+1) {
+		t.Fatal("a zip picture crossing the 96 MiB unzipped limit was accepted")
+	}
+	if !zipEntriesFit(3000, 3000) || zipEntriesFit(3000, 3001) {
+		t.Fatal("the 6,000-entry limit was not applied across all zips in the upload")
+	}
 }
 
 // Pictures made in another program: out as one PNG or one zip, back in as

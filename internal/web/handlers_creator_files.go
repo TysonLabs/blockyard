@@ -25,7 +25,7 @@ const (
 	maxPictureUpload = 24 << 20
 	// maxUploadFiles is how many files one upload may hold.
 	maxUploadFiles = 300
-	// maxZipEntries is how many entries of one zip are looked at.
+	// maxZipEntries is how many zip entries are looked at in one upload.
 	maxZipEntries = 6000
 	// maxUnzipped is how many bytes are read out of the zips of one upload.
 	maxUnzipped = 96 << 20
@@ -135,6 +135,36 @@ type uploadResult struct {
 	SkippedMore int
 }
 
+// pictureUploadFiles returns the files the form names for import after
+// checking every file part in the request. File parts under another field
+// still cost memory and disk while multipart parsing, so they count too.
+func pictureUploadFiles(form *multipart.Form) ([]*multipart.FileHeader, bool) {
+	if form == nil {
+		return nil, true
+	}
+	count := 0
+	var size int64
+	for _, files := range form.File {
+		for _, fh := range files {
+			count++
+			if count > maxUploadFiles || fh.Size < 0 || fh.Size > maxPictureUpload-size {
+				return nil, false
+			}
+			size += fh.Size
+		}
+	}
+	return form.File["files"], true
+}
+
+func zipPictureFits(size uint64, unzipped int64) bool {
+	remaining := int64(maxUnzipped) - unzipped
+	return size <= store.MaxTextureBytes && remaining > 0 && size <= uint64(remaining)
+}
+
+func zipEntriesFit(looked, entries int) bool {
+	return looked >= 0 && entries >= 0 && looked <= maxZipEntries && entries <= maxZipEntries-looked
+}
+
 func (u *uploadResult) skip(name, why string) {
 	if len(u.Skipped) < skippedShown {
 		u.Skipped = append(u.Skipped, skippedFile{Name: clipText(name, 80), Why: why})
@@ -191,16 +221,13 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 		r.URL.RawQuery = "kind=" + kind
 		s.renderProject(w, r, http.StatusUnprocessableEntity, p, game, text)
 	}
-	var files []*multipart.FileHeader
-	if r.MultipartForm != nil {
-		files = r.MultipartForm.File["files"]
-	}
+	files, withinLimits := pictureUploadFiles(r.MultipartForm)
 	if len(files) == 0 {
 		refuse("Choose a PNG file first.")
 		return
 	}
-	if len(files) > maxUploadFiles || (single != nil && len(files) != 1) {
-		refuse("Those are too many files for one upload.")
+	if !withinLimits || (single != nil && len(files) != 1) {
+		refuse("Those are too many files, or too much data, for one upload.")
 		return
 	}
 	paintedNow, err := s.store.Painted(ctx, p.ID, false)
@@ -238,6 +265,7 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	unzipped := int64(0)
+	zipEntries := 0
 	for _, fh := range files {
 		if fatal != nil {
 			break
@@ -273,10 +301,11 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 				res.skip(name, "not a zip file")
 				break
 			}
-			if len(zr.File) > maxZipEntries {
+			if !zipEntriesFit(zipEntries, len(zr.File)) {
 				res.skip(name, "the zip holds too many files")
 				break
 			}
+			zipEntries += len(zr.File)
 			seen := map[string]bool{}
 			for _, zf := range zr.File {
 				if fatal != nil {
@@ -298,7 +327,8 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				seen[t.Path] = true
-				if zf.UncompressedSize64 > store.MaxTextureBytes || unzipped > maxUnzipped {
+				remaining := int64(maxUnzipped) - unzipped
+				if !zipPictureFits(zf.UncompressedSize64, unzipped) {
 					res.skip(base, "the file is too large")
 					continue
 				}
@@ -307,7 +337,11 @@ func (s *Server) handleProjectUpload(w http.ResponseWriter, r *http.Request) {
 					res.skip(base, "the zip is damaged")
 					continue
 				}
-				data, err := io.ReadAll(io.LimitReader(rc, store.MaxTextureBytes+1))
+				readLimit := int64(store.MaxTextureBytes + 1)
+				if remaining < readLimit {
+					readLimit = remaining
+				}
+				data, err := io.ReadAll(io.LimitReader(rc, readLimit))
 				rc.Close()
 				unzipped += int64(len(data))
 				if err != nil || len(data) > store.MaxTextureBytes {

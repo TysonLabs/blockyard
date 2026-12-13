@@ -250,9 +250,9 @@ play its sounds.
 - **What a picture shows is not checked.** A person can paint anything, and with an
   upload can put any small picture on a block. Players of a server see it. A parent
   sees every picture on the pack's page in the library.
-- **Uploads.** One upload: at most 300 files and 24 MB. A zip: at most 6,000 entries
-  are looked at, an entry over 256 KB is skipped, and at most 96 MB are read out of the
-  zips of one upload. A zip is never unpacked to the disk; an entry's name is used only
+- **Uploads.** One upload: at most 300 files and 24 MB. Across its zips, at most 6,000
+  entries are looked at, an entry over 256 KB is skipped, and at most 96 MB are read out.
+  A zip is never unpacked to the disk; an entry's name is used only
   to find the game's picture it is meant for. File names are shown as plain text.
 - **Where a picture can go.** Only to a block or item picture that the chosen version's
   game file has. The path is checked against a fixed pattern and then against the file.
