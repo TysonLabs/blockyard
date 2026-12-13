@@ -3,6 +3,62 @@
 (function () {
   "use strict";
 
+  // keyName and keyText are kept independent of the painter so the exact
+  // representation stored for a press can be tested without a browser DOM.
+  function keyName(ev) {
+    if (!ev.key) return "";
+    return ev.key === " " ? "space" : ev.key.toLowerCase();
+  }
+
+  // keyText turns a key press into its text, or "" for a key that cannot
+  // be a shortcut by itself (Shift, Ctrl …).
+  function keyText(ev) {
+    var k = ev.key;
+    if (!k || k === "Shift" || k === "Control" || k === "Meta" || k === "Alt" || k === "Dead" || k === "Unidentified") return "";
+    k = keyName(ev);
+    var named = k.length > 1;
+    var out = "";
+    if (ev.ctrlKey || ev.metaKey) out += "mod+";
+    if (ev.altKey) out += "alt+";
+    // Shift is part of a symbol already ("?" is Shift and "/").
+    if (ev.shiftKey && (named || /^[a-z0-9]$/.test(k))) out += "shift+";
+    return out + k;
+  }
+
+  function storedKeyText(text) {
+    return typeof text === "string" && text.length <= 40 && /^[\x21-\x7e]*$/.test(text);
+  }
+
+  function keyChoice(ev) {
+    var text = keyText(ev);
+    if (!text) return { text: "", reason: "modifier" };
+    // Tab moves around the page, and Enter and Space press what has the
+    // keyboard. With Ctrl or Alt held, Enter and Space do neither, so
+    // those can be shortcuts (Ctrl+Enter to save, for example).
+    var base = keyName(ev);
+    var held = ev.ctrlKey || ev.metaKey || ev.altKey;
+    if (base === "tab" || ((base === "enter" || base === "space") && !held)) return { text: "", reason: "reserved" };
+    if (!storedKeyText(text)) return { text: "", reason: "cannot-store" };
+    return { text: text, reason: "" };
+  }
+
+  function controlKeepsKey(ev, target, text) {
+    var tag = target && target.tagName;
+    var plain = text.indexOf("mod+") === -1 && text.indexOf("alt+") === -1;
+    var typing = plain && (tag === "SELECT" || tag === "TEXTAREA" ||
+      (tag === "INPUT" && ["checkbox", "range", "color", "button", "submit"].indexOf(target.type) === -1));
+    var base = keyName(ev);
+    var arrows = tag === "INPUT" && target.type === "range" && /^(arrow|home|end|page)/.test(base);
+    var pressing = plain && (tag === "BUTTON" || tag === "A" || tag === "INPUT") && (base === "space" || base === "enter");
+    return typing || arrows || pressing;
+  }
+
+  // These pure helpers are also the seam for the dependency-free Node tests.
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { keyText: keyText, storedKeyText: storedKeyText, keyChoice: keyChoice, controlKeepsKey: controlKeepsKey };
+    return;
+  }
+
   // ---- The picture finder ----
   var tiles = document.querySelector("[data-tiles]");
   if (tiles) {
@@ -451,27 +507,12 @@
       var saved = JSON.parse(localStorage.getItem(KEYS_STORE) || "{}");
       actions.forEach(function (a) {
         var v = saved[a.id];
-        if (typeof v === "string" && v.length <= 40 && /^[\x21-\x7e]*$/.test(v)) bound[a.id] = v;
+        if (storedKeyText(v)) bound[a.id] = v;
       });
     } catch (e) { /* the defaults stay */ }
   }
   function saveKeys() {
     try { localStorage.setItem(KEYS_STORE, JSON.stringify(bound)); } catch (e) { /* kept until the page is left */ }
-  }
-
-  // keyText turns a key press into its text, or "" for a key that cannot
-  // be a shortcut by itself (Shift, Ctrl …).
-  function keyText(ev) {
-    var k = ev.key;
-    if (!k || k === "Shift" || k === "Control" || k === "Meta" || k === "Alt" || k === "Dead" || k === "Unidentified") return "";
-    k = k === " " ? "space" : k.toLowerCase();
-    var named = k.length > 1;
-    var out = "";
-    if (ev.ctrlKey || ev.metaKey) out += "mod+";
-    if (ev.altKey) out += "alt+";
-    // Shift is part of a symbol already ("?" is Shift and "/").
-    if (ev.shiftKey && (named || /^[a-z0-9]$/.test(k))) out += "shift+";
-    return out + k;
   }
 
   var keyNames = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", space: "Space", escape: "Esc", enter: "Enter", backspace: "Backspace", delete: "Delete", tab: "Tab" };
@@ -568,14 +609,18 @@
       waiting = null;
       setKey(a, "");
     } else {
-      var text = keyText(ev);
-      if (!text) return;  // Shift or Ctrl alone: wait for the key itself
-      if (text === "tab" || text === "enter" || text === "space" || text === "shift+tab") {
-        keysNote.textContent = keyLabel(text) + " is needed to move around the page. Choose another key.";
+      var choice = keyChoice(ev);
+      if (choice.reason === "modifier") return;  // Shift or Ctrl alone: wait for the key itself
+      if (choice.reason === "reserved") {
+        keysNote.textContent = keyLabel(keyName(ev)) + " is needed to move around the page. Choose another key.";
+        return;
+      }
+      if (choice.reason === "cannot-store") {
+        keysNote.textContent = "The painter cannot keep that key. Choose a letter from A to Z, a digit or a sign.";
         return;
       }
       waiting = null;
-      setKey(a, text);
+      setKey(a, choice.text);
     }
     listKeys();
   }, true);
@@ -614,15 +659,7 @@
     // elsewhere: also after a click on a box or a slider. A slider and a
     // list keep their arrow keys, and a button keeps Space and Enter.
     var t = ev.target;
-    var tag = t && t.tagName;
-    var plain = text.indexOf("mod+") === -1 && text.indexOf("alt+") === -1;
-    if (plain) {
-      var typing = tag === "SELECT" || tag === "TEXTAREA" ||
-        (tag === "INPUT" && ["checkbox", "range", "color", "button", "submit"].indexOf(t.type) === -1);
-      var arrows = tag === "INPUT" && t.type === "range" && /^(arrow|home|end|page)/.test(text);
-      var pressing = (tag === "BUTTON" || tag === "A" || tag === "INPUT") && (text === "space" || text === "enter");
-      if (typing || arrows || pressing) return;
-    }
+    if (controlKeepsKey(ev, t, text)) return;
     for (var n = 0; n < actions.length; n++) {
       if (bound[actions[n].id] === text) {
         ev.preventDefault();

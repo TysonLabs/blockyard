@@ -265,6 +265,8 @@ the game.
   The "Keyboard shortcuts" window (a `<dialog>`) changes a key; the choice is kept in
   the browser's `localStorage` under `blockyard-painter-keys`, as the theme is. What is
   read back is used only as a key text for a known action. The server has no part in it.
+  Tab, and Enter and Space without Ctrl or Alt, cannot be shortcuts. The key rules are
+  plain functions at the top of the script, tested by `make test-js`.
 - **The painter** (`web/static/js/creator.js`) is a canvas. It opens the game's square
   pictures up to 64 by 64; moving pictures and larger ones are not offered. It sends a
   picture as a PNG data URL in a form post.
