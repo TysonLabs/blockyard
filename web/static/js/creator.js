@@ -395,23 +395,244 @@
   undoBtn.addEventListener("click", function () { step(undo, redo); });
   redoBtn.addEventListener("click", function () { step(redo, undo); });
 
-  var keys = { b: "pencil", e: "eraser", g: "fill", i: "pick", l: "line", r: "rect", u: "lighten", d: "darken" };
-  document.addEventListener("keydown", function (ev) {
-    var k = ev.key.toLowerCase();
-    if ((ev.ctrlKey || ev.metaKey) && k === "z") {
-      ev.preventDefault();
-      if (ev.shiftKey) step(redo, undo); else step(undo, redo);
-      return;
+  // ---- Keyboard shortcuts ----
+  // Every action has a key that the person can change in the "Keyboard
+  // shortcuts" window. The choice is kept in this browser.
+  //
+  // A key is written as text: "b", "arrowleft", "mod+z", "mod+shift+z".
+  // "mod" is Ctrl, or Command on a Mac.
+  function press(sel) { return function () { var el = root.querySelector(sel); if (el) el.click(); }; }
+  function toolKey(name) { return function () { setTool(name); }; }
+  function solidBy(d) {
+    return function () {
+      solid.value = String(Math.min(100, Math.max(10, parseInt(solid.value, 10) + d)));
+      solidLabel.textContent = solid.value + "%";
+    };
+  }
+  var actions = [
+    { id: "pencil", group: "Tools", label: "Pencil", key: "b", run: toolKey("pencil"), el: '[data-tool="pencil"]' },
+    { id: "eraser", group: "Tools", label: "Eraser", key: "e", run: toolKey("eraser"), el: '[data-tool="eraser"]' },
+    { id: "fill", group: "Tools", label: "Fill", key: "g", run: toolKey("fill"), el: '[data-tool="fill"]' },
+    { id: "pick", group: "Tools", label: "Pick a colour", key: "i", run: toolKey("pick"), el: '[data-tool="pick"]' },
+    { id: "line", group: "Tools", label: "Line", key: "l", run: toolKey("line"), el: '[data-tool="line"]' },
+    { id: "rect", group: "Tools", label: "Box", key: "r", run: toolKey("rect"), el: '[data-tool="rect"]' },
+    { id: "lighten", group: "Tools", label: "Lighter", key: "u", run: toolKey("lighten"), el: '[data-tool="lighten"]' },
+    { id: "darken", group: "Tools", label: "Darker", key: "d", run: toolKey("darken"), el: '[data-tool="darken"]' },
+    { id: "undo", group: "Steps", label: "Undo", key: "mod+z", run: function () { step(undo, redo); }, el: "[data-paint-undo]" },
+    { id: "redo", group: "Steps", label: "Redo", key: "mod+shift+z", run: function () { step(redo, undo); }, el: "[data-paint-redo]" },
+    { id: "save", group: "Steps", label: "Save", key: "mod+s", run: function () { if (ready) form.requestSubmit(); }, el: "[data-paint-form] button" },
+    { id: "grid", group: "View", label: "Grid on or off", key: "q", run: press("[data-paint-grid]") },
+    { id: "mirror", group: "View", label: "Mirror on or off", key: "m", run: press("[data-paint-mirror]") },
+    { id: "less", group: "Paint", label: "Paint less solid", key: "[", run: solidBy(-10) },
+    { id: "more", group: "Paint", label: "Paint more solid", key: "]", run: solidBy(10) },
+    { id: "left", group: "The whole picture", label: "Move left", key: "arrowleft", run: press('[data-paint-do="left"]'), el: '[data-paint-do="left"]' },
+    { id: "right", group: "The whole picture", label: "Move right", key: "arrowright", run: press('[data-paint-do="right"]'), el: '[data-paint-do="right"]' },
+    { id: "up", group: "The whole picture", label: "Move up", key: "arrowup", run: press('[data-paint-do="up"]'), el: '[data-paint-do="up"]' },
+    { id: "down", group: "The whole picture", label: "Move down", key: "arrowdown", run: press('[data-paint-do="down"]'), el: '[data-paint-do="down"]' },
+    { id: "flipx", group: "The whole picture", label: "Flip left and right", key: "f", run: press('[data-paint-do="flipx"]'), el: '[data-paint-do="flipx"]' },
+    { id: "flipy", group: "The whole picture", label: "Flip up and down", key: "v", run: press('[data-paint-do="flipy"]'), el: '[data-paint-do="flipy"]' },
+    { id: "turn", group: "The whole picture", label: "Turn", key: "t", run: press('[data-paint-do="turn"]'), el: '[data-paint-do="turn"]' }
+  ];
+  var KEYS_STORE = "blockyard-painter-keys";
+  var isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+  var bound = {};  // action id -> key text, "" for none
+
+  function defaults() {
+    var m = {};
+    actions.forEach(function (a) { m[a.id] = a.key; });
+    return m;
+  }
+
+  // loadKeys reads the person's choice. What is stored is text from this
+  // browser: only known actions and short key texts are taken from it.
+  function loadKeys() {
+    bound = defaults();
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEYS_STORE) || "{}");
+      actions.forEach(function (a) {
+        var v = saved[a.id];
+        if (typeof v === "string" && v.length <= 40 && /^[\x21-\x7e]*$/.test(v)) bound[a.id] = v;
+      });
+    } catch (e) { /* the defaults stay */ }
+  }
+  function saveKeys() {
+    try { localStorage.setItem(KEYS_STORE, JSON.stringify(bound)); } catch (e) { /* kept until the page is left */ }
+  }
+
+  // keyText turns a key press into its text, or "" for a key that cannot
+  // be a shortcut by itself (Shift, Ctrl …).
+  function keyText(ev) {
+    var k = ev.key;
+    if (!k || k === "Shift" || k === "Control" || k === "Meta" || k === "Alt" || k === "Dead" || k === "Unidentified") return "";
+    k = k === " " ? "space" : k.toLowerCase();
+    var named = k.length > 1;
+    var out = "";
+    if (ev.ctrlKey || ev.metaKey) out += "mod+";
+    if (ev.altKey) out += "alt+";
+    // Shift is part of a symbol already ("?" is Shift and "/").
+    if (ev.shiftKey && (named || /^[a-z0-9]$/.test(k))) out += "shift+";
+    return out + k;
+  }
+
+  var keyNames = { arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓", space: "Space", escape: "Esc", enter: "Enter", backspace: "Backspace", delete: "Delete", tab: "Tab" };
+  function keyLabel(text) {
+    if (!text) return "none";
+    return text.split("+").map(function (part) {
+      if (part === "mod") return isMac ? "⌘" : "Ctrl";
+      if (part === "alt") return isMac ? "⌥" : "Alt";
+      if (part === "shift") return "Shift";
+      if (keyNames[part]) return keyNames[part];
+      return part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1);
+    }).join(" + ");
+  }
+
+  // The buttons say their key when the pointer rests on them.
+  function showKeys() {
+    actions.forEach(function (a) {
+      if (!a.el) return;
+      var el = root.querySelector(a.el);
+      if (el) el.title = a.label + (bound[a.id] ? " (" + keyLabel(bound[a.id]) + ")" : "");
+    });
+  }
+
+  var keysDialog = document.querySelector("[data-keys-dialog]");
+  var keysList = keysDialog.querySelector("[data-keys-list]");
+  var keysNote = keysDialog.querySelector("[data-keys-note]");
+  var waiting = null;  // the action whose new key is waited for
+  var focusId = "";    // the row that has the keyboard, kept when the list is drawn again
+
+  function listKeys() {
+    keysList.textContent = "";
+    var group = "";
+    actions.forEach(function (a) {
+      if (a.group !== group) {
+        group = a.group;
+        var h = document.createElement("h3");
+        h.className = "mt-4 text-xs font-semibold uppercase tracking-wide text-slate-500 first:mt-0 dark:text-slate-400";
+        h.textContent = group;
+        keysList.appendChild(h);
+      }
+      var row = document.createElement("div");
+      row.className = "flex items-center justify-between gap-3 py-1";
+      var name = document.createElement("span");
+      name.className = "text-sm text-slate-900 dark:text-white";
+      name.textContent = a.label;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "min-w-28 rounded-lg border border-slate-300 px-3 py-1.5 text-center font-mono text-sm text-slate-900 hover:border-emerald-600 aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50 dark:border-slate-600 dark:text-white dark:aria-pressed:bg-emerald-950";
+      b.setAttribute("aria-pressed", waiting === a ? "true" : "false");
+      b.setAttribute("aria-label", a.label + ": " + keyLabel(bound[a.id]) + ". Change");
+      b.textContent = waiting === a ? "Press a key…" : keyLabel(bound[a.id]);
+      b.setAttribute("data-key-row", a.id);
+      b.addEventListener("click", function () {
+        focusId = a.id;
+        waiting = waiting === a ? null : a;
+        keysNote.textContent = waiting ? "Press the new key for \"" + a.label + "\". Esc keeps the old one. Backspace sets none." : "";
+        listKeys();
+      });
+      row.appendChild(name);
+      row.appendChild(b);
+      keysList.appendChild(row);
+    });
+    // Drawing the list again removes the button that had the keyboard.
+    var again = focusId && keysList.querySelector('[data-key-row="' + focusId + '"]');
+    if (again) again.focus();
+  }
+
+  // setKey gives an action a key. Another action that had it loses it.
+  function setKey(a, text) {
+    var lost = "";
+    if (text) {
+      actions.forEach(function (o) {
+        if (o !== a && bound[o.id] === text) { bound[o.id] = ""; lost = o.label; }
+      });
     }
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    // A key is a letter for a field that takes text, and a tool elsewhere:
-    // also after a click on a box or a slider.
-    var t = ev.target;
-    var typing = t && (t.tagName === "SELECT" || t.tagName === "TEXTAREA" ||
-      (t.tagName === "INPUT" && ["checkbox", "range", "color", "button", "submit"].indexOf(t.type) === -1));
-    if (typing) return;
-    if (keys[k]) setTool(keys[k]);
+    bound[a.id] = text;
+    saveKeys();
+    showKeys();
+    keysNote.textContent = text
+      ? "\"" + a.label + "\" is now " + keyLabel(text) + "." + (lost ? " \"" + lost + "\" had that key and has none now." : "")
+      : "\"" + a.label + "\" has no key now.";
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    if (!waiting || !keysDialog.open) return;
+    // The key goes to the window, not to the page under it.
+    ev.preventDefault();
+    ev.stopPropagation();
+    var a = waiting;
+    if (ev.key === "Escape") {
+      waiting = null;
+      keysNote.textContent = "";
+    } else if (ev.key === "Backspace" || ev.key === "Delete") {
+      waiting = null;
+      setKey(a, "");
+    } else {
+      var text = keyText(ev);
+      if (!text) return;  // Shift or Ctrl alone: wait for the key itself
+      if (text === "tab" || text === "enter" || text === "space" || text === "shift+tab") {
+        keysNote.textContent = keyLabel(text) + " is needed to move around the page. Choose another key.";
+        return;
+      }
+      waiting = null;
+      setKey(a, text);
+    }
+    listKeys();
+  }, true);
+  keysDialog.addEventListener("close", function () { waiting = null; });
+  // Esc while a key is waited for keeps the old key; it does not close
+  // the window.
+  keysDialog.addEventListener("cancel", function (ev) {
+    if (!waiting) return;
+    ev.preventDefault();
+    waiting = null;
+    keysNote.textContent = "";
+    listKeys();
   });
+  root.querySelector("[data-keys-open]").addEventListener("click", function () {
+    waiting = null;
+    focusId = "";
+    keysNote.textContent = "";
+    listKeys();
+    keysDialog.showModal();
+  });
+  keysDialog.querySelector("[data-keys-close]").addEventListener("click", function () { keysDialog.close(); });
+  keysDialog.querySelector("[data-keys-reset]").addEventListener("click", function () {
+    waiting = null;
+    bound = defaults();
+    saveKeys();
+    showKeys();
+    keysNote.textContent = "Every key is as it was at the start.";
+    listKeys();
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (keysDialog.open) return;
+    var text = keyText(ev);
+    if (!text) return;
+    // A key is a letter for a field that takes text, and a shortcut
+    // elsewhere: also after a click on a box or a slider. A slider and a
+    // list keep their arrow keys, and a button keeps Space and Enter.
+    var t = ev.target;
+    var tag = t && t.tagName;
+    var plain = text.indexOf("mod+") === -1 && text.indexOf("alt+") === -1;
+    if (plain) {
+      var typing = tag === "SELECT" || tag === "TEXTAREA" ||
+        (tag === "INPUT" && ["checkbox", "range", "color", "button", "submit"].indexOf(t.type) === -1);
+      var arrows = tag === "INPUT" && t.type === "range" && /^(arrow|home|end|page)/.test(text);
+      var pressing = (tag === "BUTTON" || tag === "A" || tag === "INPUT") && (text === "space" || text === "enter");
+      if (typing || arrows || pressing) return;
+    }
+    for (var n = 0; n < actions.length; n++) {
+      if (bound[actions[n].id] === text) {
+        ev.preventDefault();
+        actions[n].run();
+        return;
+      }
+    }
+  });
+  loadKeys();
+  showKeys();
 
   gridBox.addEventListener("change", draw);
   mirrorBox.addEventListener("change", draw);

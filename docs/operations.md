@@ -358,7 +358,13 @@ More in the painter:
 - **How solid the paint is** makes see-through paint, for glass and ice.
 - **Squares on a side** makes the picture finer: 32, 64 or 128 squares in place of the
   game's 16. The block stays the same size in the game.
-- Keys: B pencil, E eraser, G fill, I pick, L line, R box, U lighter, D darker.
+- Keys: B pencil, E eraser, G fill, I pick, L line, R box, U lighter, D darker, Ctrl+Z
+  undo, Ctrl+Shift+Z redo, Ctrl+S save, Q grid, M mirror, [ and ] paint less or more
+  solid, the arrow keys move the picture, F and V flip, T turn.
+- **Keyboard shortcuts** under the tools lists every key. Select a key, then press the
+  new one. Backspace sets none; Esc keeps the old one. A key that another action had
+  moves to the new action. The choice is kept in that browser (not in the account), so
+  another computer starts with the first keys. "Back to the first keys" undoes all.
 
 Moving pictures (water, lava, fire) and large pictures are not offered yet.
 
