@@ -53,22 +53,28 @@ func TestCheck_GoodPack(t *testing.T) {
 	}
 }
 
-// A pack for several Minecraft versions has overlay folders that its
-// pack.mcmeta names. Files in a folder it does not name are refused.
-func TestCheck_Overlays(t *testing.T) {
-	m := `{"pack":{"pack_format":34,"description":"x"},"overlays":{"entries":[{"formats":[42,46],"directory":"v2"}]}}`
-	if _, err := check(Zip(t, "pack.mcmeta", m, "assets/a.png", "1", "v2/assets/minecraft/textures/a.png", "2")); err != nil {
-		t.Fatalf("a named overlay was refused: %v", err)
+// Real packs hold files the game does not read. They are accepted and
+// listed; only kinds that a computer runs are refused.
+func TestCheck_OtherFilesAreAccepted(t *testing.T) {
+	info, err := check(Zip(t, "pack.mcmeta", meta, "LICENSE", "x", ".DS_Store", "x", "assets/minecraft/optifine/cem/allay.jem", "{}",
+		"v2/assets/minecraft/textures/a.png", "1", "notes/idea.json5", "{}", "preview.png", "p", "assets/x.unknownkind", "?"))
+	if err != nil || len(info.Entries) != 8 {
+		t.Fatalf("%+v, %v", info, err)
 	}
-	for _, name := range []string{"v3/assets/a.png", "v2/textures/a.png", "v2/a.png"} {
-		if reason, _ := IsBad(func() error { _, err := check(Zip(t, "pack.mcmeta", m, name, "x")); return err }()); !strings.Contains(reason, "outside it") {
-			t.Errorf("%s: %q", name, reason)
+	for _, e := range info.Entries {
+		want := "other"
+		if strings.HasSuffix(e.Name, ".png") {
+			want = "image"
+		}
+		if e.Kind != want {
+			t.Errorf("%s is %q", e.Name, e.Kind)
 		}
 	}
 }
 
 func TestCheck_Formats(t *testing.T) {
 	for metaText, want := range map[string][3]int{
+		"\xef\xbb\xbf" + `{"pack":{"pack_format":15,"description":"bom"}}`:            {15, 0, 0},
 		`{"pack":{"pack_format":15,"description":{"text":"x"}}}`:                      {15, 0, 0},
 		`{"pack":{"pack_format":69.0,"min_format":69,"max_format":[75,0]}}`:           {69, 69, 75},
 		`{"pack":{"min_format":[84,0],"max_format":88.0,"description":"x"}}`:          {0, 84, 88},
@@ -83,23 +89,23 @@ func TestCheck_Formats(t *testing.T) {
 
 func TestCheck_Refusals(t *testing.T) {
 	cases := map[string][]string{
-		"not a resource pack":           {"assets/minecraft/textures/a.png", "x"},
-		"inside a folder":               {"MyPack/pack.mcmeta", meta, "MyPack/readme.txt", "x"},
-		"does not use":                  {"pack.mcmeta", meta, "assets/minecraft/run.exe", "MZ"},
-		"does not use: \"evil.js":       {"pack.mcmeta", meta, "evil.js", "x"},
-		"does not use: \"a.zip":         {"pack.mcmeta", meta, "a.zip", "PK"},
-		"does not use: \"assets/x.html": {"pack.mcmeta", meta, "assets/x.html", "<script>"},
-		"does not use: \"assets/x.svg":  {"pack.mcmeta", meta, "assets/x.svg", "<svg>"},
-		"name that is not allowed":      {"pack.mcmeta", meta, "assets/../../etc/passwd.txt", "x"},
-		"not allowed: \"/abs":           {"pack.mcmeta", meta, "/abs.txt", "x"},
-		"not allowed: \"a\\b":           {"pack.mcmeta", meta, "a\\b.txt", "x"},
-		"not allowed: \"assets/a?":      {"pack.mcmeta", meta, "assets/a\nb.png", "x"},
-		"same file twice":               {"pack.mcmeta", meta, "assets/A.png", "1", "assets/a.png", "2"},
-		"assets folder":                 {"pack.mcmeta", meta, "textures/stone.png", "x"},
-		"at the top":                    {"pack.mcmeta", meta, "stone.png", "x"},
-		"must be JSON":                  {"pack.mcmeta", "not json"},
-		`has no "pack_format"`:          {"pack.mcmeta", `{"pack":{"description":"x"}}`},
-		"it must be JSON":               {"pack.mcmeta", `{"nope":1}`},
+		"not a resource pack":      {"assets/minecraft/textures/a.png", "x"},
+		"inside a folder":          {"MyPack/pack.mcmeta", meta, "MyPack/readme.txt", "x"},
+		"a program, a script":      {"pack.mcmeta", meta, "assets/minecraft/run.exe", "MZ"},
+		"archive: \"evil.js":       {"pack.mcmeta", meta, "evil.js", "x"},
+		"archive: \"a.ZIP":         {"pack.mcmeta", meta, "a.ZIP", "PK"},
+		"archive: \"assets/x.html": {"pack.mcmeta", meta, "assets/x.html", "<script>"},
+		"archive: \"assets/x.SVG":  {"pack.mcmeta", meta, "assets/x.SVG", "<svg>"},
+		"archive: \"mods/a.jar":    {"pack.mcmeta", meta, "mods/a.jar", "PK"},
+		"archive: \"run.command":   {"pack.mcmeta", meta, "run.command", "#!/bin/sh"},
+		"name that is not allowed": {"pack.mcmeta", meta, "assets/../../etc/passwd.txt", "x"},
+		"not allowed: \"/abs":      {"pack.mcmeta", meta, "/abs.txt", "x"},
+		"not allowed: \"a\\b":      {"pack.mcmeta", meta, "a\\b.txt", "x"},
+		"not allowed: \"assets/a?": {"pack.mcmeta", meta, "assets/a\nb.png", "x"},
+		"same file twice":          {"pack.mcmeta", meta, "assets/A.png", "1", "assets/a.png", "2"},
+		"must be JSON":             {"pack.mcmeta", "not json"},
+		`has no "pack_format"`:     {"pack.mcmeta", `{"pack":{"description":"x"}}`},
+		"it must be JSON":          {"pack.mcmeta", `{"nope":1}`},
 	}
 	for want, files := range cases {
 		_, err := check(Zip(t, files...))

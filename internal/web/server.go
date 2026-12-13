@@ -66,6 +66,8 @@ type Server struct {
 	// packFilesMu keeps a pack's database state and checksum-named file in
 	// step across imports, declines and retires.
 	packFilesMu sync.Mutex
+	// files is the public file listener.
+	files *FileServer
 	// decoyHash is checked when a sign-in names no account.
 	decoyHash string
 
@@ -116,8 +118,36 @@ func New(ctx context.Context, cfg Config, st *store.Store, mgr *servers.Manager,
 		}
 		s.setupCode = base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b)
 	}
+	if cfg.PackDir != "" {
+		s.files = newFileServer(st, cfg.PackDir, log)
+	}
 	return s, nil
 }
+
+// StartFiles opens the public file listener on the port in the settings,
+// if one is set. A port that cannot be opened is logged and shown on the
+// settings page; the portal runs without it.
+func (s *Server) StartFiles(ctx context.Context) error {
+	if s.files == nil {
+		return nil
+	}
+	set, err := s.store.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	s.files.Apply(set.FilesPort)
+	return nil
+}
+
+// StopFiles closes the public file listener.
+func (s *Server) StopFiles() {
+	if s.files != nil {
+		s.files.Close()
+	}
+}
+
+// Files is the public file listener, or nil when packs are off.
+func (s *Server) Files() *FileServer { return s.files }
 
 // SetupCode returns the one-time setup code, or "" when setup is complete.
 // Whoever can read the host's console can create the first parent account.
@@ -163,6 +193,10 @@ type route struct {
 // uploads are the file upload routes and the bytes of multipart form each
 // may send. Such a body is read only after the access check, so nobody
 // without an account can make the host store a file.
+// uploadTime is the longest an upload, or the download of a pack through
+// the portal, may take.
+const uploadTime = 20 * time.Minute
+
 var uploads = map[string]int64{"POST /packs": pack.MaxBytes + 1<<20}
 
 // routes is the whole route table. Every route states its access level, and
@@ -210,6 +244,7 @@ func (s *Server) routes() []route {
 		{"POST /addons/requests", accessUser, s.handleAddonRequest},
 		{"GET /servers/{id}/game", accessUser, s.handleGameSettings},
 		{"POST /servers/{id}/game", accessUser, s.handleGameSettingsSave},
+		{"POST /servers/{id}/pack", accessUser, s.handleServerPack},
 		{"POST /servers/{id}/addons", accessUser, s.handleServerAddonAdd},
 		{"POST /servers/{id}/addons/{addon}/remove", accessUser, s.handleServerAddonRemove},
 		{"POST /library/requests/{id}/approve", accessParent, s.handleAddonApprove},
@@ -314,6 +349,12 @@ func (s *Server) guard(rt route) http.Handler {
 				return
 			}
 			if unsafeMethod(r.Method) && uploads[rt.pattern] > 0 {
+				// A large file needs longer than the portal's usual
+				// timeouts. The connection may not support a deadline of
+				// its own; then the usual ones stay.
+				rc := http.NewResponseController(w)
+				rc.SetReadDeadline(time.Now().Add(uploadTime))
+				rc.SetWriteDeadline(time.Now().Add(uploadTime))
 				// Only a multipart form may be that large.
 				limit := int64(maxFormBytes)
 				if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {

@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"regexp"
+	"strconv"
 )
 
 // Resource packs ("texture packs"). Players' games download a pack and
@@ -44,6 +47,8 @@ type Pack struct {
 	DecidedName string
 	CreatedAt   int64
 	DecidedAt   int64
+	// PublicID names the file on the public file listener.
+	PublicID string
 }
 
 // Live reports whether the pack's file is still needed.
@@ -67,12 +72,12 @@ var (
 // ValidPackSum reports whether s can name a stored pack file.
 func ValidPackSum(s string) bool { return sha256RE.MatchString(s) }
 
-const packCols = "id, name, description, format, min_format, max_format, source, sha1, sha256, size, files, status, coalesce(created_by, 0), created_name, decided_name, created_at, coalesce(decided_at, 0)"
+const packCols = "id, name, description, format, min_format, max_format, source, sha1, sha256, size, files, status, coalesce(created_by, 0), created_name, decided_name, created_at, coalesce(decided_at, 0), public_id"
 
 func scanPack(row interface{ Scan(...any) error }) (*Pack, error) {
 	var p Pack
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.Format, &p.MinFormat, &p.MaxFormat, &p.Source, &p.SHA1, &p.SHA256, &p.Size, &p.Files,
-		&p.Status, &p.CreatedBy, &p.CreatedName, &p.DecidedName, &p.CreatedAt, &p.DecidedAt)
+		&p.Status, &p.CreatedBy, &p.CreatedName, &p.DecidedName, &p.CreatedAt, &p.DecidedAt, &p.PublicID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -110,8 +115,12 @@ func (s *Store) ImportPack(ctx context.Context, actor Actor, in NewPack) (*Pack,
 		in.Format < 0 || in.MinFormat < 0 || in.MaxFormat < 0 {
 		return nil, ErrBadPackFile
 	}
+	publicID, err := randomPublicID()
+	if err != nil {
+		return nil, err
+	}
 	var id int64
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
 		var role string
 		var disabled bool
 		if err := tx.QueryRowContext(ctx, "SELECT role, disabled FROM users WHERE id = ?", actor.ID).Scan(&role, &disabled); err != nil {
@@ -149,8 +158,8 @@ func (s *Store) ImportPack(ctx context.Context, actor Actor, in NewPack) (*Pack,
 			decided, decidedName = now, actor.Name
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO packs (name, description, format, min_format, max_format, source, sha1, sha256, size, files,
-			  status, created_by, created_name, decided_name, created_at, decided_at) VALUES (?, ?, ?, ?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			in.Name, in.Description, in.Format, in.MinFormat, in.MaxFormat, in.SHA1, in.SHA256, in.Size, in.Files, status, actor.ID, actor.Name, decidedName, now, decided)
+			  status, created_by, created_name, decided_name, created_at, decided_at, public_id) VALUES (?, ?, ?, ?, ?, 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			in.Name, in.Description, in.Format, in.MinFormat, in.MaxFormat, in.SHA1, in.SHA256, in.Size, in.Files, status, actor.ID, actor.Name, decidedName, now, decided, publicID)
 		if err != nil {
 			return err
 		}
@@ -224,6 +233,12 @@ func (s *Store) decidePack(ctx context.Context, actor Actor, id int64, from, to,
 		if _, err := tx.ExecContext(ctx, "UPDATE packs SET status = ?, decided_name = ?, decided_at = ? WHERE id = ?", to, actor.Name, now, id); err != nil {
 			return err
 		}
+		if to == PackRetired {
+			// No server offers a pack that is out of the library.
+			if _, err := tx.ExecContext(ctx, "DELETE FROM server_packs WHERE pack_id = ?", id); err != nil {
+				return err
+			}
+		}
 		p.Status, p.DecidedName, p.DecidedAt = to, actor.Name, now
 		out = p
 		return audit(ctx, tx, now, actor, action, "#"+itoa(id)+" "+p.Name, "sent by "+p.CreatedName+", sha1 "+p.SHA1)
@@ -241,7 +256,137 @@ func (s *Store) DeclinePack(ctx context.Context, actor Actor, id int64) (*Pack, 
 	return s.decidePack(ctx, actor, id, PackPending, PackDeclined, "pack.decline")
 }
 
-// RetirePack takes a pack out of the library. The caller removes its file.
+// RetirePack takes a pack out of the library and off every server. The
+// caller removes its file. A running server keeps offering the link until
+// its next start; the link then answers "not found".
 func (s *Store) RetirePack(ctx context.Context, actor Actor, id int64) (*Pack, error) {
 	return s.decidePack(ctx, actor, id, PackApproved, PackRetired, "pack.retire")
+}
+
+// ----- a pack on a server -----
+
+var publicIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func randomPublicID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// ErrPackNotInLibrary means the pack is not approved, or is gone.
+var ErrPackNotInLibrary = errors.New("that pack is not in the library")
+
+// ServerPack is the pack a server offers to its players.
+type ServerPack struct {
+	Pack *Pack
+	// Required makes the game refuse players who do not accept the pack.
+	Required bool
+}
+
+func serverPack(ctx context.Context, q querier, serverID int64) (*ServerPack, error) {
+	var required bool
+	var packID int64
+	err := q.QueryRowContext(ctx, `SELECT sp.pack_id, sp.required FROM server_packs sp JOIN packs p ON p.id = sp.pack_id
+		WHERE sp.server_id = ? AND p.status = 'approved'`, serverID).Scan(&packID, &required)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	p, err := scanPack(q.QueryRowContext(ctx, "SELECT "+packCols+" FROM packs WHERE id = ?", packID))
+	if err != nil {
+		return nil, err
+	}
+	return &ServerPack{Pack: p, Required: required}, nil
+}
+
+// ServerPack returns the library pack a server offers, or nil.
+func (s *Store) ServerPack(ctx context.Context, serverID int64) (*ServerPack, error) {
+	return serverPack(ctx, s.db, serverID)
+}
+
+// SetServerPack chooses the library pack a server offers. packID 0 means
+// none. The change is used from the server's next start.
+func (s *Store) SetServerPack(ctx context.Context, actor Actor, serverID, packID int64, required bool) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		sv, err := liveServer(ctx, tx, serverID)
+		if err != nil {
+			return err
+		}
+		old, err := serverPack(ctx, tx, serverID)
+		if err != nil {
+			return err
+		}
+		describe := func(sp *ServerPack) string {
+			if sp == nil {
+				return "none"
+			}
+			text := "#" + itoa(sp.Pack.ID) + " " + sp.Pack.Name
+			if sp.Required {
+				text += " (required)"
+			}
+			return text
+		}
+		var next *ServerPack
+		if packID != 0 {
+			p, err := scanPack(tx.QueryRowContext(ctx, "SELECT "+packCols+" FROM packs WHERE id = ?", packID))
+			if errors.Is(err, ErrNotFound) || (err == nil && p.Status != PackApproved) {
+				return ErrPackNotInLibrary
+			}
+			if err != nil {
+				return err
+			}
+			next = &ServerPack{Pack: p, Required: required}
+		}
+		if describe(old) == describe(next) {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM server_packs WHERE server_id = ?", serverID); err != nil {
+			return err
+		}
+		if next != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO server_packs (server_id, pack_id, required) VALUES (?, ?, ?)", serverID, packID, required); err != nil {
+				return err
+			}
+		}
+		now := s.nowMillis()
+		if _, err := tx.ExecContext(ctx, "UPDATE servers SET updated_at = ? WHERE id = ?", now, serverID); err != nil {
+			return err
+		}
+		return audit(ctx, tx, now, actor, "server.pack", auditTarget(sv.ID, sv.Name), describe(old)+" -> "+describe(next))
+	})
+}
+
+// PackByPublicID returns the library pack with that public name, or
+// ErrNotFound. A pack that waits, was declined or was taken out is not
+// found.
+func (s *Store) PackByPublicID(ctx context.Context, publicID string) (*Pack, error) {
+	if !publicIDRE.MatchString(publicID) {
+		return nil, ErrNotFound
+	}
+	return scanPack(s.db.QueryRowContext(ctx, "SELECT "+packCols+" FROM packs WHERE public_id = ? AND status = 'approved'", publicID))
+}
+
+// PackLink is what a server tells players' games about its pack.
+type PackLink struct {
+	URL      string
+	SHA1     string
+	Required bool
+}
+
+// PackLinkFor builds the link of a server's pack. It is nil when the
+// server has no pack, or when the parent's settings have no public address
+// or no file port: then there is no place a player's game could get it.
+func PackLinkFor(set Settings, sp *ServerPack) *PackLink {
+	if sp == nil || sp.Pack == nil || sp.Pack.Status != PackApproved || set.PublicHost == "" || set.FilesPort == 0 || !publicIDRE.MatchString(sp.Pack.PublicID) {
+		return nil
+	}
+	return &PackLink{
+		URL:      "http://" + set.PublicHost + ":" + strconv.Itoa(set.FilesPort) + "/p/" + sp.Pack.PublicID + ".zip",
+		SHA1:     sp.Pack.SHA1,
+		Required: sp.Required,
+	}
 }

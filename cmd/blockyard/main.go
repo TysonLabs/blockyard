@@ -163,6 +163,12 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// The public file listener hands library packs to players' games. It
+	// is a second listener with its own handler: the portal is not on it.
+	if err := srv.StartFiles(ctx); err != nil {
+		return fmt.Errorf("read settings: %w", err)
+	}
+	defer srv.StopFiles()
 	if code := srv.SetupCode(); code != "" {
 		// Plain text, not a log record: a person reads this once on the host.
 		fmt.Fprintf(os.Stderr, "\n  Blockyard has no account yet.\n  Open the portal, go to /setup and enter this setup code:\n\n      %s\n\n", code)

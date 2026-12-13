@@ -163,7 +163,8 @@ Behind a parent's switch, off by default:
 
 - **Command blocks.** A command block runs any command. It can print a line that looks
   like chat from another player, and the chat archive would record it as chat.
-- **Resource packs.** A download link that the server offers to every player's game.
+- **Resource pack links.** A typed download link that the server offers to every
+  player's game. A pack from the family library needs no switch; see Texture packs.
   Only `https` addresses are accepted.
 
 How it is enforced:
@@ -191,15 +192,36 @@ play its sounds.
 - **Who decides.** A pack that a server manager imports waits for a parent. The pack page
   shows the pictures, plays the sounds and lists every file, so a parent can look before
   approving. A parent's own import needs no second step.
-- **What a pack may hold.** Pictures (`.png`), sounds (`.ogg`), fonts and text files. A
-  zip with any other kind of file is refused, with the file's name. So a pack cannot
-  carry a program, a web page or another zip.
+- **What a pack may not hold.** Programs, scripts, installers, web pages (also `.svg`)
+  and other archives. A zip with one is refused, with the file's name. Other files that
+  the game does not read are accepted, because real packs are full of them (licence
+  files, model files of mods, a Mac's `.DS_Store`). All of a sample of 60 popular packs
+  pass the check.
+  Blockyard never serves such a file by itself.
 - **Handling.** Blockyard never unpacks a pack to disk and never runs anything from it.
   Names with `..`, a leading `/`, a backslash or control characters are refused. Entries
   are read with a size limit, so a zip that unpacks to a huge size costs nothing.
 - **Showing.** A picture or sound goes to the browser with a fixed type and a policy that
   lets it run nothing. Names and descriptions from a pack are escaped like all text.
 - **Limits.** 250 MB a pack (the game's own limit), 20,000 files, 100 packs, 10 waiting.
+
+### The public file listener
+
+Players' games fetch a pack from the **File port**. A parent forwards that one port on the
+router, so this listener is reachable from the internet. The portal is not, and must not
+be.
+
+- It serves one thing: a pack that is in the library, to whoever asks for it by its
+  link. The link holds 16 random bytes. Nobody can list packs or guess a link.
+- A pack that waits for a parent, was declined or was taken out is not served.
+- It has no sign-in, no cookie, no form and no page. A request for any other path, also
+  a path of the portal, gets "not found".
+- Anybody who has a link can download that pack for as long as it is in the library.
+  A link is not a secret that protects anything else: treat an approved pack as public.
+- The link is plain `http`. Somebody on the network path can see which pack is fetched
+  and can change it in transit. The game checks the pack's SHA-1, which it gets over the
+  game's connection, and refuses a changed file.
+- It is off until a parent sets a file port. Port 0 turns it off again at once.
 
 Not checked: what the pictures show and what the sounds say. That is the parent's look.
 A `.png` is not decoded, so a file that is not a real picture shows as a broken picture.
@@ -248,7 +270,7 @@ The limits (64 MB a file, 500 library entries, 50 waiting requests, 40 add-ons a
   reached, account create, disable, enable and password change (including from the host
   command line); server create, change, start, stop, restart, delete, restore and world
   removal; every settings change with the old and the new value; watch words added and
-  removed; game settings with the old and the new value; pack import, approval, decline and removal; add-on request, approve, decline and retire; add-on added to or removed from a
+  removed; game settings with the old and the new value; pack import, approval, decline and removal; the pack a server offers; add-on request, approve, decline and retire; add-on added to or removed from a
   server.
 - A failed sign-in records the account name only when that account exists, plus the
   address. Text typed into the username box for an unknown account is never stored, because

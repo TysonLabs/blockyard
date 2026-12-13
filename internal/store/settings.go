@@ -42,6 +42,9 @@ type Settings struct {
 	// AllowResourcePacks lets a server manager set a resource pack: a
 	// download link that every player's game is offered.
 	AllowResourcePacks bool
+	// FilesPort is the TCP port of the public file listener, which hands
+	// library packs to players' games. 0 turns it off.
+	FilesPort int
 }
 
 // DefaultSettings are the settings of a new install.
@@ -70,6 +73,7 @@ var (
 	ErrBadPublicHost = errors.New("the address for friends must be a host name or an IP address, without a port")
 	ErrBadLimit      = errors.New("a limit is outside its allowed range")
 	ErrBadPortRange  = errors.New("the port range must stay between 1024 and 65535")
+	ErrBadFilesPort  = errors.New("the file port must be 0 (off) or between 1024 and 65535, and outside the server port range")
 )
 
 var (
@@ -98,6 +102,10 @@ func (s *Settings) Validate() error {
 	if s.PortFirst < 1024 || s.PortFirst+s.PortCount-1 > 65535 {
 		return ErrBadPortRange
 	}
+	if s.FilesPort != 0 && (s.FilesPort < 1024 || s.FilesPort > 65535 ||
+		(s.FilesPort >= s.PortFirst && s.FilesPort < s.PortFirst+s.PortCount)) {
+		return ErrBadFilesPort
+	}
 	return nil
 }
 
@@ -118,6 +126,7 @@ func (s Settings) encode() map[string]string {
 		"max_memory_mb":        strconv.Itoa(s.MaxMemoryMB),
 		"port_first":           strconv.Itoa(s.PortFirst),
 		"port_count":           strconv.Itoa(s.PortCount),
+		"files_port":           strconv.Itoa(s.FilesPort),
 		"allow_partial_chat":   b(s.AllowPartialChat),
 		"allow_command_blocks": b(s.AllowCommandBlocks),
 		"allow_resource_packs": b(s.AllowResourcePacks),
@@ -164,6 +173,7 @@ func decodeSettings(rows map[string]string) (Settings, error) {
 	num("max_memory_mb", &s.MaxMemoryMB)
 	num("port_first", &s.PortFirst)
 	num("port_count", &s.PortCount)
+	num("files_port", &s.FilesPort)
 	if v, ok := rows["image"]; ok {
 		s.Image = v
 	}

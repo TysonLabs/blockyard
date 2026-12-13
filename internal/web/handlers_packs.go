@@ -211,6 +211,9 @@ func (s *Server) onePack(w http.ResponseWriter, r *http.Request) *store.Pack {
 	case errors.Is(err, store.ErrNotFound):
 		s.renderError(w, r, http.StatusNotFound, "There is no such pack.")
 		return nil
+	case errors.Is(err, context.Canceled):
+		// The browser went on to another page. Nobody reads an answer.
+		return nil
 	case err != nil:
 		s.log.Error("pack read failed", "error", err)
 		s.renderError(w, r, http.StatusServiceUnavailable, "The pack could not be read. Try again.")
@@ -338,6 +341,7 @@ func (s *Server) handlePackDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	h := w.Header()
+	http.NewResponseController(w).SetWriteDeadline(time.Now().Add(uploadTime))
 	h.Set("Content-Type", "application/zip")
 	h.Set("Content-Disposition", `attachment; filename="pack-`+strconv.FormatInt(p.ID, 10)+`.zip"`)
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")

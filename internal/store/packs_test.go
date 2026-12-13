@@ -120,3 +120,106 @@ func mustUser(t *testing.T, s *Store, name string, role Role) *User {
 	}
 	return u
 }
+
+func TestServerPack_LinkAndLines(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	parent := mustUser(t, s, "dana", RoleParent)
+	kid := mustUser(t, s, "kiddo", RoleManager)
+	set := acceptEULA(t, s, nil)
+	sv, err := s.CreateServer(ctx, ActorOf(kid), input("Survival"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, _ := s.ImportPack(ctx, ActorOf(kid), newPack(1))
+	lib, _ := s.ImportPack(ctx, ActorOf(parent), newPack(2))
+	if len(lib.PublicID) != 32 || lib.PublicID == waiting.PublicID {
+		t.Fatalf("public ids: %q %q", lib.PublicID, waiting.PublicID)
+	}
+	// Only a library pack can go on a server.
+	if err := s.SetServerPack(ctx, ActorOf(kid), sv.ID, waiting.ID, false); !errors.Is(err, ErrPackNotInLibrary) {
+		t.Fatalf("a waiting pack on a server: %v", err)
+	}
+	if err := s.SetServerPack(ctx, ActorOf(kid), sv.ID, 999, false); !errors.Is(err, ErrPackNotInLibrary) {
+		t.Fatalf("an unknown pack on a server: %v", err)
+	}
+	if err := s.SetServerPack(ctx, ActorOf(kid), sv.ID, lib.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	sp, err := s.ServerPack(ctx, sv.ID)
+	if err != nil || sp == nil || sp.Pack.ID != lib.ID || !sp.Required {
+		t.Fatalf("server pack = %+v, %v", sp, err)
+	}
+	// No address or no file port: no link, and the typed fields stay shut.
+	if PackLinkFor(set, sp) != nil {
+		t.Fatal("a link without an address and a file port")
+	}
+	lines := strings.Join(PropertyLines(ServerProps{}, set, PackLinkFor(set, sp)), "\n")
+	if !strings.Contains(lines, "\nresource-pack=\n") {
+		t.Fatalf("lines without a link: %s", lines)
+	}
+	set.PublicHost, set.FilesPort = "play.example.net", 8123
+	if set, err = s.SaveSettings(ctx, ActorOf(parent), set); err != nil {
+		t.Fatal(err)
+	}
+	link := PackLinkFor(set, sp)
+	want := "http://play.example.net:8123/p/" + lib.PublicID + ".zip"
+	if link == nil || link.URL != want || link.SHA1 != lib.SHA1 || !link.Required {
+		t.Fatalf("link = %+v", link)
+	}
+	// The library pack is sent with the parent's switch for typed links
+	// off, and it wins over a typed link when the switch is on.
+	typed := ServerProps{Known: map[string]string{"resource-pack": "https://example.org/other.zip", "require-resource-pack": "false"}}
+	for _, open := range []bool{false, true} {
+		set.AllowResourcePacks = open
+		lines = "\n" + strings.Join(PropertyLines(typed, set, link), "\n") + "\n"
+		for _, l := range []string{"resource-pack=" + want, "resource-pack-sha1=" + lib.SHA1, "require-resource-pack=true"} {
+			if !strings.Contains(lines, "\n"+l+"\n") {
+				t.Errorf("switch %v: no line %q", open, l)
+			}
+		}
+		if strings.Contains(lines, "example.org") {
+			t.Errorf("switch %v: the typed link was sent too", open)
+		}
+	}
+	if got, err := s.PackByPublicID(ctx, lib.PublicID); err != nil || got.ID != lib.ID {
+		t.Fatalf("by public id: %v", err)
+	}
+	for _, id := range []string{waiting.PublicID, "", "../x", strings.ToUpper(lib.PublicID), lib.PublicID + "0"} {
+		if _, err := s.PackByPublicID(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("public id %q: %v", id, err)
+		}
+	}
+	// Taking the pack out takes it off the server and off the listener.
+	if _, err := s.RetirePack(ctx, ActorOf(parent), lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sp, err := s.ServerPack(ctx, sv.ID); err != nil || sp != nil {
+		t.Fatalf("server pack after retire = %+v, %v", sp, err)
+	}
+	if _, err := s.PackByPublicID(ctx, lib.PublicID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a retired pack is still public: %v", err)
+	}
+	rows, _, _ := s.ListAudit(ctx, 0, 50)
+	found := false
+	for _, r := range rows {
+		found = found || (r.Action == "server.pack" && strings.Contains(r.Detail, "none -> #2") && strings.Contains(r.Detail, "(required)"))
+	}
+	if !found {
+		t.Fatal("the pack choice is not in the audit log")
+	}
+}
+
+func TestSettings_FilesPort(t *testing.T) {
+	s := openTest(t)
+	set := acceptEULA(t, s, nil)
+	for port, ok := range map[int]bool{0: true, 8123: true, 65535: true, 80: false, 1023: false, 65536: false, -1: false,
+		set.PortFirst: false, set.PortFirst + set.PortCount - 1: false, set.PortFirst + set.PortCount: true} {
+		next := set
+		next.FilesPort = port
+		_, err := s.SaveSettings(context.Background(), Actor{Name: "dana"}, next)
+		if ok != (err == nil) || (!ok && !errors.Is(err, ErrBadFilesPort)) {
+			t.Errorf("file port %d: %v", port, err)
+		}
+	}
+}

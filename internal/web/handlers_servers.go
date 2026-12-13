@@ -234,6 +234,13 @@ type serverView struct {
 	Addons  []*store.Addon
 	Choices []*store.Addon
 	Loader  store.Loader
+	// Pack is the library pack the server offers, or nil. Packs are the
+	// library. PackURL is the link players' games get; when it is empty,
+	// PackWhy says what is missing.
+	Pack    *store.ServerPack
+	Packs   []*store.Pack
+	PackURL string
+	PackWhy string
 }
 
 func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, status int, sv *store.Server, errText string) {
@@ -253,6 +260,25 @@ func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, status int
 			view.LogError = true
 		}
 		view.Logs = lines
+	}
+	{
+		sp, err := s.store.ServerPack(r.Context(), sv.ID)
+		lib, err2 := s.store.ListPacks(r.Context(), store.PackApproved)
+		set, err3 := s.store.Settings(r.Context())
+		if err != nil || err2 != nil || err3 != nil {
+			s.log.Error("server pack read failed", "server_id", sv.ID, "error", errors.Join(err, err2, err3))
+			s.renderError(w, r, http.StatusServiceUnavailable, "The server's texture pack could not be read. Try again.")
+			return
+		}
+		view.Pack, view.Packs = sp, lib
+		if link := store.PackLinkFor(set, sp); link != nil {
+			view.PackURL = link.URL
+			if s.filesError() != "" {
+				view.PackWhy = "Blockyard could not open its file port. A parent can see why in Settings."
+			}
+		} else if sp != nil {
+			view.PackWhy = "Players do not get this pack yet: a parent must set the address for friends and the file port in Settings."
+		}
 	}
 	if view.Loader = store.LoaderOf(sv.Kind); view.Loader != "" {
 		on, err := s.store.ServerAddons(r.Context(), sv.ID)
@@ -376,9 +402,11 @@ func (s *Server) handleServerDelete(w http.ResponseWriter, r *http.Request) {
 type settingsView struct {
 	S store.Settings
 	// Typed numbers, so a refused form shows again as it was.
-	MaxServers, MaxRunning, MaxMemoryMB, PortFirst, PortCount string
-	PortLast                                                  int
-	RuntimeUp                                                 bool
+	MaxServers, MaxRunning, MaxMemoryMB, PortFirst, PortCount, FilesPort string
+	PortLast                                                             int
+	RuntimeUp                                                            bool
+	// FilesError says why the file listener is not on its port, or "".
+	FilesError string
 }
 
 func settingsViewOf(set store.Settings) settingsView {
@@ -386,7 +414,8 @@ func settingsViewOf(set store.Settings) settingsView {
 		S:          set,
 		MaxServers: strconv.Itoa(set.MaxServers), MaxRunning: strconv.Itoa(set.MaxRunning),
 		MaxMemoryMB: strconv.Itoa(set.MaxMemoryMB), PortFirst: strconv.Itoa(set.PortFirst), PortCount: strconv.Itoa(set.PortCount),
-		PortLast: set.PortFirst + set.PortCount - 1,
+		FilesPort: strconv.Itoa(set.FilesPort),
+		PortLast:  set.PortFirst + set.PortCount - 1,
 	}
 }
 
@@ -399,6 +428,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	view := settingsViewOf(set)
 	view.RuntimeUp = s.mgr.RuntimeUp(r.Context())
+	view.FilesError = s.filesError()
 	s.render(w, r, http.StatusOK, "app", "settings", pageData{Title: "Settings", ActiveNav: "settings", Data: view})
 }
 
@@ -407,7 +437,10 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	get := func(k string) string { return strings.TrimSpace(r.PostForm.Get(k)) }
 	view := settingsView{
 		MaxServers: get("max_servers"), MaxRunning: get("max_running"), MaxMemoryMB: get("max_memory_mb"),
-		PortFirst: get("port_first"), PortCount: get("port_count"),
+		PortFirst: get("port_first"), PortCount: get("port_count"), FilesPort: get("files_port"),
+	}
+	if view.FilesPort == "" {
+		view.FilesPort = "0"
 	}
 	next := store.Settings{
 		EULAAccepted:       r.PostForm.Get("eula_accepted") == "1",
@@ -423,6 +456,12 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 	next.MaxMemoryMB, _ = strconv.Atoi(view.MaxMemoryMB)
 	next.PortFirst, _ = strconv.Atoi(view.PortFirst)
 	next.PortCount, _ = strconv.Atoi(view.PortCount)
+	// Not a number is -1, which Validate refuses.
+	if n, err := strconv.Atoi(view.FilesPort); err == nil {
+		next.FilesPort = n
+	} else {
+		next.FilesPort = -1
+	}
 	view.S = next
 	refuse := func(status int, text string) {
 		view.RuntimeUp = s.mgr.RuntimeUp(r.Context())
@@ -437,6 +476,11 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("settings save failed", "error", err)
 		refuse(http.StatusInternalServerError, msgSaveFail)
 		return
+	}
+	// Move the file listener to the new port. A port that cannot be opened
+	// does not undo the save: the settings page says what is wrong.
+	if s.files != nil {
+		s.files.Apply(next.FilesPort)
 	}
 	s.setFlash(w, "settings_saved")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
@@ -495,4 +539,46 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTrashPurge(w http.ResponseWriter, r *http.Request) {
 	s.trashAction(w, r, "purge", "server_purged", s.mgr.Purge)
+}
+
+// filesError says why the public file listener is not listening on its
+// port, or "".
+func (s *Server) filesError() string {
+	if s.files == nil {
+		return ""
+	}
+	if port, err := s.files.State(); err != nil {
+		return "Blockyard could not open port " + strconv.Itoa(port) + ". Another program may use it."
+	}
+	return ""
+}
+
+// handleServerPack chooses the library pack a server offers.
+func (s *Server) handleServerPack(w http.ResponseWriter, r *http.Request) {
+	st := stateOf(r)
+	sv := s.liveServer(w, r)
+	if sv == nil {
+		return
+	}
+	raw := r.PostForm.Get("pack_id")
+	packID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || packID < 0 {
+		s.renderServer(w, r, http.StatusUnprocessableEntity, sv, sentence(store.ErrPackNotInLibrary))
+		return
+	}
+	err = s.store.SetServerPack(r.Context(), store.ActorOf(st.user), sv.ID, packID, r.PostForm.Get("required") == "1")
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		s.renderError(w, r, http.StatusNotFound, "There is no such server.")
+		return
+	case isRefusal(err):
+		s.renderServer(w, r, http.StatusUnprocessableEntity, sv, sentence(err))
+		return
+	case err != nil:
+		s.log.Error("server pack save failed", "server_id", sv.ID, "error", err)
+		s.renderServer(w, r, http.StatusInternalServerError, sv, msgSaveFail)
+		return
+	}
+	s.setFlash(w, "server_pack_saved")
+	http.Redirect(w, r, serverPath(sv.ID), http.StatusSeeOther)
 }

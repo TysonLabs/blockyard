@@ -149,7 +149,7 @@ func TestProps_SaveAuditAndLines(t *testing.T) {
 		t.Fatalf("audit = %q", details)
 	}
 
-	lines := PropertyLines(sp, set)
+	lines := PropertyLines(sp, set, nil)
 	at := func(prefix string) int {
 		found := -1
 		for i, l := range lines {
@@ -196,7 +196,7 @@ func TestProps_GatesOpenAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp, _ := s.ServerProperties(ctx, sv.ID)
-	open := strings.Join(PropertyLines(sp, set), "\n")
+	open := strings.Join(PropertyLines(sp, set, nil), "\n")
 	if !strings.Contains(open, "enable-command-block=true") || !strings.Contains(open, "resource-pack=https://example.net/p.zip") || !strings.Contains(open, "resource-pack-prompt=please") {
 		t.Fatalf("open gates: %s", open)
 	}
@@ -210,7 +210,7 @@ func TestProps_GatesOpenAndClose(t *testing.T) {
 	if _, err := s.SaveSettings(ctx, Actor{Name: "dana"}, closed); err != nil {
 		t.Fatal(err)
 	}
-	shut := strings.Join(PropertyLines(sp, closed), "\n")
+	shut := strings.Join(PropertyLines(sp, closed, nil), "\n")
 	if !strings.Contains(shut, "enable-command-block=false") || !strings.Contains(shut, "resource-pack=\n") || strings.Contains(shut, "resource-pack-prompt") {
 		t.Fatalf("closed gates: %s", shut)
 	}

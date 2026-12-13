@@ -5,11 +5,12 @@
 // A pack is somebody else's file. Blockyard never unpacks one to disk and
 // never runs anything from it; it reads names, sizes and single entries
 // with a size limit. What it accepts is offered to players' games, so the
-// check is strict about what kinds of file a pack may hold.
+// check refuses the kinds of file that a computer runs.
 package pack
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
@@ -54,28 +55,43 @@ func IsBad(err error) (string, bool) {
 	return "", false
 }
 
-// allowedExt are the kinds of file the game reads from a resource pack.
-var allowedExt = map[string]string{
-	".png":        "image",
-	".json":       "text",
-	".mcmeta":     "text",
-	".txt":        "text",
-	".md":         "text",
-	".lang":       "text",
-	".properties": "text",
-	".fsh":        "text",
-	".vsh":        "text",
-	".glsl":       "text",
-	".ogg":        "sound",
-	".ttf":        "font",
-	".otf":        "font",
+// deniedExt are kinds of file that a computer or a browser runs or opens
+// as more than data: programs, scripts, installers, web pages and other
+// archives. A pack with one is refused.
+//
+// This is a list of what is refused, not of what is allowed, on purpose.
+// Popular packs hold files the game does not read: model files of mods, licence files without an extension, a painter's notes,
+// a Mac's .DS_Store. The game ignores them, and so does Blockyard: it
+// serves a pack as one zip and shows only its pictures and sounds.
+var deniedExt = func() map[string]bool {
+	m := map[string]bool{}
+	for _, e := range strings.Fields(`exe dll com scr pif cpl msi msp bat cmd ps1 psm1 vbs vbe js mjs jse wsf wsh hta lnk url reg
+		jar class war ear apk ipa app dmg pkg deb rpm appimage sh bash zsh fish command csh ksh py pyc pyw rb pl php
+		html htm xhtml shtml svg swf so dylib elf out run
+		zip 7z rar tar gz tgz bz2 xz zst cab iso img
+		docm xlsm pptm dotm xlam`) {
+		m["."+e] = true
+	}
+	return m
+}()
+
+// kindOf is how the portal treats an entry: a picture and a sound can be
+// shown; everything else is only listed.
+func kindOf(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png":
+		return "image"
+	case ".ogg":
+		return "sound"
+	}
+	return "other"
 }
 
 // Entry is one file of a pack.
 type Entry struct {
 	Name string
 	Size int64
-	Kind string // image, text, sound, font
+	Kind string // image, sound, other
 }
 
 // Info is what the check found.
@@ -149,7 +165,6 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 	seen := map[string]bool{}
 	var meta *zip.File
 	nested := ""
-	var outside []string
 	for _, f := range zr.File {
 		name := f.Name
 		if !cleanName(name) {
@@ -167,23 +182,12 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 			return nil, bad("the pack holds the same file twice: %s", shown(name))
 		}
 		seen[key] = true
-		kind, ok := allowedExt[strings.ToLower(path.Ext(name))]
-		if !ok {
-			return nil, bad("the pack holds a kind of file the game does not use: %s. Take it out and zip the pack again", shown(name))
+		if deniedExt[strings.ToLower(path.Ext(name))] {
+			return nil, bad("the pack holds a program, a script, a web page or another archive: %s. Take it out and zip the pack again", shown(name))
 		}
-		if !strings.Contains(name, "/") {
-			if name != "pack.mcmeta" && name != "pack.png" && kind != "text" {
-				return nil, bad("only pack.mcmeta, pack.png and text files can be at the top of the pack, not %s", shown(name))
-			}
-		} else if !strings.HasPrefix(name, "assets/") {
-			if strings.HasSuffix(name, "/pack.mcmeta") && strings.Count(name, "/") == 1 {
-				nested = name
-			}
-			if kind != "text" {
-				// Allowed only inside an overlay folder that pack.mcmeta
-				// names; that is known after the loop.
-				outside = append(outside, name)
-			}
+		kind := kindOf(name)
+		if strings.HasSuffix(name, "/pack.mcmeta") && strings.Count(name, "/") == 1 {
+			nested = name
 		}
 		usize := int64(f.UncompressedSize64)
 		if usize < 0 || usize > MaxUnpackedBytes {
@@ -215,12 +219,9 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 			MaxFormat   json.RawMessage `json:"max_format"`
 			Description json.RawMessage `json:"description"`
 		} `json:"pack"`
-		Overlays struct {
-			Entries []struct {
-				Directory string `json:"directory"`
-			} `json:"entries"`
-		} `json:"overlays"`
 	}
+	// Windows editors put a byte-order mark first. The game accepts it.
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
 	if err := json.Unmarshal(raw, &doc); err != nil || doc.Pack == nil {
 		return nil, bad(`pack.mcmeta is not valid: it must be JSON with a "pack" part`)
 	}
@@ -229,18 +230,6 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 	info.MaxFormat = formatNumber(doc.Pack.MaxFormat)
 	if info.Format == 0 && info.MinFormat == 0 {
 		return nil, bad(`pack.mcmeta does not say which Minecraft version the pack is for (it has no "pack_format")`)
-	}
-	// A pack for more than one Minecraft version keeps extra copies of
-	// its files in overlay folders: <folder>/assets/...
-	overlays := map[string]bool{}
-	for _, o := range doc.Overlays.Entries {
-		overlays[o.Directory] = true
-	}
-	for _, name := range outside {
-		dir, rest, _ := strings.Cut(name, "/")
-		if !overlays[dir] || !strings.HasPrefix(rest, "assets/") {
-			return nil, bad("the game's files must be in the assets folder: %s is outside it", shown(name))
-		}
 	}
 	var text string
 	if json.Unmarshal(doc.Pack.Description, &text) == nil {
@@ -321,8 +310,8 @@ func ReadEntry(r io.ReaderAt, size int64, name string) ([]byte, string, error) {
 		if f.Name != name || strings.HasSuffix(f.Name, "/") {
 			continue
 		}
-		kind, ok := allowedExt[strings.ToLower(path.Ext(name))]
-		if !ok || !cleanName(name) {
+		kind := kindOf(name)
+		if kind == "other" || !cleanName(name) {
 			return nil, "", ErrNoEntry
 		}
 		data, err := readEntry(f, MaxPreviewBytes)

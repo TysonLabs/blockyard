@@ -269,7 +269,28 @@ If a pack is refused, the message names the reason. The common ones:
 - The zip holds a file the game does not use (for example `.DS_Store` or a `.psd`).
   Take it out and zip again.
 
-Servers cannot use a pack yet. That comes with the next release.
+### Use a pack on a server
+
+One-time setup (parent), in **Settings**, part **Network**:
+
+1. Set **Address for friends** to the host name or IP address friends use.
+2. Set **File port** to a free TCP port, for example 8123.
+3. Forward that one port on the router to the host, like the server ports.
+
+Do not forward the portal's own port. The file port serves pack files only.
+
+Then, on a server page, part **Texture pack**:
+
+1. Select a pack from the library.
+2. Select **Players must accept the pack to play** if you want that.
+3. Select **Save**, then restart the server.
+
+The page shows the link that players' games use. If it shows a warning instead, the
+address or the file port is not set, or the port could not be opened.
+
+If a player at home cannot get the pack but friends outside can, the router does not let
+inside devices reach its own outside address. Use a host name that resolves to the host's
+inside address at home.
 
 ## Add-ons
 
