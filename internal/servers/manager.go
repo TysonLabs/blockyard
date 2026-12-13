@@ -446,6 +446,25 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		m.log.Error("server stop before a start failed", "server_id", id, "error", err)
 		return stopFailure(err)
 	}
+	// A graceful stop can take up to a minute. Read the parent settings one
+	// last time so a gate closed while Minecraft was saving takes effect on
+	// this replacement container, not the one after it.
+	latest, err = m.store.Settings(m.ctx)
+	if err != nil {
+		m.log.Error("settings read failed", "error", err)
+		return msgNoStart
+	}
+	if !latest.EULAAccepted {
+		return msgNoEULA
+	}
+	if latest.Image != set.Image {
+		m.mu.Lock()
+		w.again = true
+		w.restart = w.restart || restart
+		m.mu.Unlock()
+		return ""
+	}
+	set = latest
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
 	defer cancel()

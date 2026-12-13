@@ -907,3 +907,68 @@ func TestStart_SendsGameSettingsWithTheLockedKeysLast(t *testing.T) {
 		t.Fatalf("the locked keys are not the last word: %v", lines)
 	}
 }
+
+// A parent can close a game-settings gate while a restart is waiting for
+// Minecraft to save. The replacement must use the closed gate.
+func TestRestart_GateClosedDuringStopTakesEffect(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	set, err := f.st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.AllowCommandBlocks = true
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	sv := f.create("Survival", nil)
+	if err := f.st.SaveServerProperties(ctx, f.kid, sv.ID, map[string]string{"enable-command-block": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.mgr.Start(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+
+	hold := make(chan struct{})
+	before := 0
+	f.rt.Set(func(r *runtime.Fake) {
+		r.Hold = hold
+		before = len(r.Calls)
+	})
+	if err := f.mgr.Restart(ctx, f.kid, sv.ID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		stopping := false
+		f.rt.Set(func(r *runtime.Fake) {
+			for _, call := range r.Calls[before:] {
+				stopping = stopping || call == "halt "+f.mgr.ContainerName(sv.ID)
+			}
+		})
+		if stopping {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("restart did not reach the graceful stop")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	set.AllowCommandBlocks = false
+	if _, err := f.st.SaveSettings(ctx, store.Actor{Name: "parent"}, set); err != nil {
+		t.Fatal(err)
+	}
+	f.rt.Set(func(r *runtime.Fake) { r.Hold = nil })
+	close(hold)
+	f.settle()
+
+	spec, running, ok := f.rt.Container(f.mgr.ContainerName(sv.ID))
+	if !ok || !running {
+		t.Fatalf("replacement container: exists %v, running %v", ok, running)
+	}
+	properties := envOf(spec)["CUSTOM_SERVER_PROPERTIES"]
+	if !strings.Contains(properties, "\nenable-command-block=false\n") {
+		t.Fatalf("closed command-block gate was not applied: %q", properties)
+	}
+}
