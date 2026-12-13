@@ -73,9 +73,13 @@ The gate is `make vet && make test && make build && make css-check`.
   checks Mojang's checksums. Never commit a game picture, also not as test data, and
   never fetch a game file from another host.
 - **The public file listener is the only door to the internet.** It serves approved pack
-  files by random name and nothing else. Never put a portal route, a page, a cookie or
-  anything that reads a request body on it. A new kind of public file needs its own
-  random name and its own "is this approved" check.
+  files and published join pages, each by a random name, and nothing else. Never put a
+  portal route, a script, a form, a cookie or anything that reads a request body on it.
+  A request to it never asks another service for anything and never writes: what it
+  hands out was made in the portal, by a signed-in person. A new kind of public thing
+  needs its own random name and its own "is this allowed" check.
+- **A join page names nobody.** It shows a server's name, address, version and mods. Never
+  add a person's name, a player list, chat or a link into the portal to it.
 - **Upload routes are listed in `uploads`.** A new one needs an entry there; the body is
   read only after the access check.
 - **Only a parent's approval puts a file in the add-on library**, and a server takes files

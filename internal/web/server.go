@@ -46,6 +46,9 @@ type Config struct {
 	Catalogue Catalogue
 	// AddonDir is where the library's files are kept.
 	AddonDir string
+	// Loaders says which Fabric loader version a modpack file names. Nil
+	// means join pages offer no modpack file.
+	Loaders Loaders
 	// Games gets the game's own textures for the pack creator. Nil turns
 	// the creator off.
 	Games Games
@@ -264,6 +267,10 @@ func (s *Server) routes() []route {
 		{"POST /library/packs/{id}/approve", accessParent, s.handlePackApprove},
 		{"POST /library/packs/{id}/decline", accessParent, s.handlePackDecline},
 		{"POST /library/packs/{id}/retire", accessParent, s.handlePackRetire},
+
+		// A server's join page for friends, on the public listener.
+		{"POST /servers/{id}/join", accessUser, s.handleServerJoin},
+		{"POST /servers/{id}/join/off", accessUser, s.handleServerJoinOff},
 
 		// The pack creator: paint the game's pictures, build a pack.
 		{"GET /creator", accessUser, s.handleCreator},

@@ -82,6 +82,9 @@ type Project struct {
 	Description string
 	License     string
 	Downloads   int64
+	// ClientSide says whether a player's game needs the project:
+	// "required", "optional", "unsupported" or "" when not known.
+	ClientSide string
 }
 
 // Version is one release of a project with its main file.
@@ -96,7 +99,9 @@ type Version struct {
 	Filename      string
 	URL           string
 	SHA512        string
-	Size          int64
+	// SHA1 is the file's SHA-1 as the catalogue states it, or "".
+	SHA1 string
+	Size int64
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, q url.Values, out any) error {
@@ -188,6 +193,7 @@ func (c *Client) ProjectByID(ctx context.Context, id string) (*Project, error) {
 		Description string `json:"description"`
 		Downloads   int64  `json:"downloads"`
 		Team        string `json:"team"`
+		ClientSide  string `json:"client_side"`
 		License     struct {
 			ID string `json:"id"`
 		} `json:"license"`
@@ -198,7 +204,12 @@ func (c *Client) ProjectByID(ctx context.Context, id string) (*Project, error) {
 	if p.ID != id {
 		return nil, fmt.Errorf("%w: answer is for another project", ErrUnavailable)
 	}
-	return &Project{ID: p.ID, Slug: p.Slug, Title: p.Title, Description: p.Description, License: p.License.ID, Downloads: p.Downloads}, nil
+	side := ""
+	switch p.ClientSide {
+	case "required", "optional", "unsupported":
+		side = p.ClientSide
+	}
+	return &Project{ID: p.ID, Slug: p.Slug, Title: p.Title, Description: p.Description, License: p.License.ID, Downloads: p.Downloads, ClientSide: side}, nil
 }
 
 type apiVersion struct {
@@ -236,7 +247,16 @@ func (c *Client) toVersion(v apiVersion) (Version, bool) {
 		return Version{}, false
 	}
 	return Version{ID: v.ID, ProjectID: v.ProjectID, VersionNumber: v.VersionNumber, Type: v.Type, Loaders: v.Loaders,
-		GameVersions: v.GameVersions, Published: v.Published, Filename: f.Filename, URL: f.URL, SHA512: sum, Size: f.Size}, true
+		GameVersions: v.GameVersions, Published: v.Published, Filename: f.Filename, URL: f.URL, SHA512: sum, SHA1: sha1Of(f.Hashes), Size: f.Size}, true
+}
+
+// sha1Of returns the SHA-1 of a file's hashes when it is 40 hex digits.
+func sha1Of(hashes map[string]string) string {
+	sum := strings.ToLower(hashes["sha1"])
+	if len(sum) != 40 || strings.Trim(sum, "0123456789abcdef") != "" {
+		return ""
+	}
+	return sum
 }
 
 func (c *Client) okURL(raw string) bool {

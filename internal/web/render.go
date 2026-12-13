@@ -56,6 +56,8 @@ var flashes = map[string]flash{
 	"server_deleted":       {"success", "Server deleted. Its world is kept until a parent removes it."},
 	"server_restored":      {"success", "Server restored. It is stopped and may have a new port."},
 	"server_purged":        {"success", "The world was deleted for good."},
+	"join_published":       {"success", "The join page is published. Send its link to your friends."},
+	"join_removed":         {"success", "The join page is gone. Its link no longer works."},
 	"server_pack_saved":    {"success", "Texture pack saved. It is used from the next start of the server."},
 	"settings_saved":       {"success", "Settings saved."},
 	"word_added":           {"success", "Watch word added."},

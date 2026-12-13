@@ -91,6 +91,11 @@
       <span>Allow resource pack links.</span>
     </label>
     <p class="field-help">Lets a server manager type any download link as a server's resource pack. A pack from the family library needs no switch: a parent approved it.</p>
+    <label class="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
+      <input type="checkbox" name="allow_join_pages" value="1" class="mt-0.5 size-4 rounded border-slate-300 accent-emerald-600" {{if $d.S.AllowJoinPages}}checked{{end}}>
+      <span>Allow join pages.</span>
+    </label>
+    <p class="field-help">Lets a server manager publish a page for a server that friends open from the internet, on the file port. The page shows the server's name, its address, its Minecraft version and its mods to anybody who has the page's link. It needs the address for friends and the file port.</p>
     <div>
       <label for="image" class="field-label">Container image</label>
       <input id="image" name="image" type="text" value="{{$d.S.Image}}" class="field font-mono" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required>

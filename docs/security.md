@@ -236,14 +236,47 @@ be.
 - It serves one thing: a pack that is in the library, to whoever asks for it by its
   link. The link holds 16 random bytes. Nobody can list packs or guess a link.
 - A pack that waits for a parent, was declined or was taken out is not served.
-- It has no sign-in, no cookie, no form and no page. A request for any other path, also
-  a path of the portal, gets "not found".
+- It has no sign-in, no cookie, no form and no script. Besides packs it serves join
+  pages (below). A request for any other path, also a path of the portal, gets "not
+  found".
 - Anybody who has a link can download that pack for as long as it is in the library.
   A link is not a secret that protects anything else: treat an approved pack as public.
 - The link is plain `http`. Somebody on the network path can see which pack is fetched
   and can change it in transit. The game checks the pack's SHA-1, which it gets over the
   game's connection, and refuses a changed file.
 - It is off until a parent sets a file port. Port 0 turns it off again at once.
+
+### Join pages
+
+A join page tells friends how to get on one server. It is on the public file listener.
+
+- **A parent's switch.** "Allow join pages" in Settings is off on a new install. With the
+  switch off, no page can be made and every existing link answers "not found" at once.
+- **Who makes one.** A server manager, for one server, on the server page. Publishing
+  and removing are in the audit log.
+- **What a page shows:** the server's name, the address for friends with the server's
+  port, the Minecraft version, the mods a player's game needs (name, version, a link to
+  the mod's Modrinth page), and whether the server offers a texture pack. It shows no
+  person's name, no player list, no chat and no link into the portal.
+- **Who can see it:** anybody who has the link. The link holds 16 random bytes; pages
+  cannot be listed. Treat what a page shows as public. Removing the page ends the link;
+  a new page gets a new link.
+- **The page itself** is fixed HTML with one fixed stylesheet. It has no script, no form
+  and no cookie, and its policy lets the browser load nothing else. Every value on it is
+  escaped. It is marked "do not index".
+- **The modpack file** (`.mrpack`) holds no mod. It lists, for each mod, the download
+  link on `cdn.modrinth.com` and the checksums of the exact file a parent approved. It
+  is made when the page is published, only if Modrinth still offers that exact file
+  (same size and SHA-512). A launcher downloads the mods from Modrinth and checks them.
+  Mods that only the server needs are left out.
+- **Out of date.** When the server's version or mods change, the page shows no mods and
+  hands out no modpack file until a server manager updates it.
+- **Outbound.** Publishing asks Modrinth about each mod and asks Fabric
+  (`meta.fabricmc.net`, HTTPS, no redirects) for the current loader version. A request
+  to the public listener asks nobody anything.
+- The page is plain `http`, like a pack link. Somebody on the network path could change
+  what a friend sees, also the modpack file. A launcher checks each mod against the
+  checksums in the file, not the file itself. Send the link to people you know.
 
 Not checked: what the pictures show and what the sounds say. That is the parent's look.
 A `.png` is not decoded, so a file that is not a real picture shows as a broken picture.

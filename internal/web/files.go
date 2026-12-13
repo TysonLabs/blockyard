@@ -57,7 +57,12 @@ func (f *FileServer) Handler() http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		// The whole path is /p/<32 hex>.zip. Nothing else exists here.
+		// A join page: /j/<32 hex>, its modpack file and its stylesheet.
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/j/"); ok {
+			f.serveJoin(w, r, rest)
+			return
+		}
+		// A pack: /p/<32 hex>.zip. Nothing else exists here.
 		name, ok := strings.CutPrefix(r.URL.Path, "/p/")
 		id, isZip := strings.CutSuffix(name, ".zip")
 		if !ok || !isZip {

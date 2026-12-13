@@ -26,6 +26,10 @@ type fakeCatalogue struct {
 	downloads int
 	searches  int
 	calls     int
+	// mods and sides add more catalogue entries: versions by version id,
+	// and what a player's game needs by project id.
+	mods  map[string]modrinth.Version
+	sides map[string]string
 }
 
 var fakeJar = []byte("PK-luckperms-jar")
@@ -70,6 +74,12 @@ func (c *fakeCatalogue) ProjectByID(_ context.Context, id string) (*modrinth.Pro
 	if c.isDown() {
 		return nil, modrinth.ErrUnavailable
 	}
+	c.mu.Lock()
+	side, ok := c.sides[id]
+	c.mu.Unlock()
+	if ok {
+		return &modrinth.Project{ID: id, Slug: "p-" + id, Title: "Project " + id, ClientSide: side}, nil
+	}
 	if id != "Vebnzrzj" {
 		return nil, modrinth.ErrNotFound
 	}
@@ -95,6 +105,12 @@ func (c *fakeCatalogue) VersionByID(_ context.Context, id string) (*modrinth.Ver
 	c.mu.Unlock()
 	if c.isDown() {
 		return nil, modrinth.ErrUnavailable
+	}
+	c.mu.Lock()
+	mod, ok := c.mods[id]
+	c.mu.Unlock()
+	if ok {
+		return &mod, nil
 	}
 	if id != "kDV5uNjT" {
 		return nil, modrinth.ErrNotFound
