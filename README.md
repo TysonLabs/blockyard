@@ -29,6 +29,9 @@ Early. This build has:
 - **A family add-on library.** A server manager searches Modrinth and asks for a plugin
   (Paper) or a mod (Fabric). A parent approves or declines. Servers can use only what is
   in the library, and Blockyard keeps its own checked copy of every file.
+- **Game settings.** A server manager can change every line of a server's
+  `server.properties`, except the lines that carry the parent's controls (who can join,
+  signed chat, network doors). Command blocks and resource packs need a parent's switch.
 
 A console, Bedrock players and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).

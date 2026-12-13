@@ -142,6 +142,38 @@ To support another log format: capture a real log into `internal/chatlog/testdat
 the expected events to the tests, then add the pattern. Every pattern is anchored at the
 start of the line, after the server's own prefix.
 
+## Game settings
+
+`internal/store/properties.go` holds the rules; table `server_properties` (migration
+`0005`) holds what a server manager chose.
+
+- **Known settings** (`PropCatalog`) have a type, a range or a list of values, and
+  Minecraft's default. The page shows a field for each.
+- **Extra lines** are any other `key=value`, for keys the catalogue does not know.
+- **Locked keys** (`lockedProps`, `lockedPrefixes`) carry the parent's controls. They are
+  refused as extra lines and have no field.
+- **Managed keys** (message, difficulty, game mode, player limit) keep their fields on the
+  server's Change page.
+- **Gated keys** (command blocks, resource packs) need a parent's switch in the settings.
+
+At a start, `store.PropertyLines` builds one line per key and `Manager.Spec` sends them
+in the image's `CUSTOM_SERVER_PROPERTIES` variable. Two facts about the image decide the
+design; both were measured on a real server:
+
+1. A custom line wins over the image's own variable for the same key
+   (`online-mode=false` as a custom line beat `ONLINE_MODE=TRUE`). So validation in
+   `store` is the guard, and no handler or template may build a line.
+2. When a key is there twice, the last line wins. So `PropertyLines` ends with the locked
+   keys and their fixed values. A line that slipped past validation still loses.
+
+Every known setting is sent at every start, with its value or its default. The file in
+the world folder keeps old lines, so a setting that is not sent would keep its last
+value. For the same reason a deleted extra line stays in the server's file; the page
+says so.
+
+To add a known setting, add a `Prop` to `PropCatalog`. To close a key, add it to
+`lockedProps`. A stored extra line that is closed later is left out at the next start.
+
 ## Add-on library
 
 Tables (migration `0004`): `addons` (one approved file), `addon_requests` (what was asked,

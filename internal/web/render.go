@@ -58,6 +58,7 @@ var flashes = map[string]flash{
 	"server_purged":        {"success", "The world was deleted for good."},
 	"settings_saved":       {"success", "Settings saved."},
 	"word_added":           {"success", "Watch word added."},
+	"game_saved":           {"success", "Game settings saved. They are used from the next start of the server."},
 	"addon_requested":      {"success", "Your request is with a parent now."},
 	"addon_approved":       {"success", "The add-on is in the library."},
 	"addon_declined":       {"success", "The request was declined."},

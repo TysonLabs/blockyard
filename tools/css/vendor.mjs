@@ -17,6 +17,7 @@ const mods = join(here, "node_modules");
 const icons = [
   "arrow-path",
   "puzzle-piece",
+  "adjustments-horizontal",
   "pencil-square",
   "play",
   "stop",

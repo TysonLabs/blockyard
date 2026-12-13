@@ -218,6 +218,31 @@ including deleted ones.
 
 What is and is not recorded is in [security.md](security.md).
 
+## Game settings
+
+On a server page, **Game settings** opens every setting of the server's
+`server.properties` file.
+
+1. Change the fields. Each shows the name of its line and, for a number, its range.
+2. Use **Extra lines** for a line that has no field: one `key=value` a line.
+3. Select **Save**.
+4. Restart the server. A change is used only from the next start.
+
+Notes:
+
+- The message, difficulty, game mode and player limit are on the server's **Change**
+  page.
+- World seed, world type and structures are used only when a world is made. To use them,
+  make a new server.
+- A wrong value can stop the server from starting. The server page then shows a problem.
+  Change the value back and start again.
+- Deleting an extra line does not take it out of the server's file. Set the line to the
+  value you want.
+- Command blocks and resource packs are closed until a parent allows them in
+  **Settings**.
+- Who can join, signed chat, ports, the remote console and operator levels cannot be
+  changed here. See [security.md](security.md).
+
 ## Add-ons
 
 The **Add-ons** page is the family library of plugins (for Paper servers) and mods (for

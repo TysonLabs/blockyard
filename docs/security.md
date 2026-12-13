@@ -139,6 +139,50 @@ Blockyard is made for one house. The design assumes:
   child who wants to avoid one can.
 - Tell the other children's parents. See [roadmap.md](roadmap.md).
 
+## Game settings
+
+The rule: a server manager may change anything about the game, also in ways that break
+the server, but not the parent's controls.
+
+Closed to everybody on this page, and sent with a fixed value at every start:
+
+| Key | Fixed value | Why |
+|---|---|---|
+| `online-mode` | `true` | A player is who the name says. Without it the allow list and the chat archive's names mean nothing |
+| `white-list`, `enforce-whitelist` | `true` | Only listed players join |
+| `enforce-secure-profile` | `true` | Chat is signed by its writer |
+| `accepts-transfers` | `false` | No other server sends players here |
+| `enable-query`, `enable-jmx-monitoring` | `false` | No extra network doors |
+
+Closed without a fixed value (the image or Blockyard owns them): `server-port`,
+`server-ip`, `enable-rcon`, `broadcast-rcon-to-ops`, every `rcon.*`, `query.*`,
+`management-server-*` and `text-filtering-*` key, `op-permission-level`,
+`function-permission-level`, `prevent-proxy-connections`, `level-name`.
+
+Behind a parent's switch, off by default:
+
+- **Command blocks.** A command block runs any command. It can print a line that looks
+  like chat from another player, and the chat archive would record it as chat.
+- **Resource packs.** A download link that the server offers to every player's game.
+  Only `https` addresses are accepted.
+
+How it is enforced:
+
+- Values are checked by type: a switch, a whole number in a range, one of a list, or text
+  that matches a pattern. An extra line is plain printable text without line breaks.
+- The lines reach the server in a fixed order with the closed keys last, and the last
+  line wins. See architecture.md.
+- Every change is in the audit log with the old and the new value.
+- Closing a switch later sends the default again at the next start. The stored value is
+  kept for when the switch opens again.
+
+Limits:
+
+- This covers `server.properties`. Plugins and mods have their own files, which the
+  portal does not edit. An approved add-on can still change the game, including chat.
+- An operator can run `/whitelist off` or `/op` inside the game. On Paper that command is
+  in the chat archive. The allow list is set again from the page at the next start.
+
 ## Add-on library
 
 A plugin or mod is a program. It runs inside the server's container with full access to
@@ -183,7 +227,7 @@ The limits (64 MB a file, 500 library entries, 50 waiting requests, 40 add-ons a
   reached, account create, disable, enable and password change (including from the host
   command line); server create, change, start, stop, restart, delete, restore and world
   removal; every settings change with the old and the new value; watch words added and
-  removed; add-on request, approve, decline and retire; add-on added to or removed from a
+  removed; game settings with the old and the new value; add-on request, approve, decline and retire; add-on added to or removed from a
   server.
 - A failed sign-in records the account name only when that account exists, plus the
   address. Text typed into the username box for an unknown account is never stored, because
