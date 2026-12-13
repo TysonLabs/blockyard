@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -163,11 +164,17 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Reserve the portal's address before opening the public file listener.
+	// A parent may have saved the portal's own port as the file port: while
+	// Blockyard is running that is a harmless, reported bind failure, and a
+	// restart must not let the file listener take the port from the portal.
+	portalLn, err := listenPortalFirst(*addr, func(net.Listener) error { return srv.StartFiles(ctx) })
+	if err != nil {
+		return fmt.Errorf("open listeners: %w", err)
+	}
+	defer portalLn.Close()
 	// The public file listener hands library packs to players' games. It
 	// is a second listener with its own handler: the portal is not on it.
-	if err := srv.StartFiles(ctx); err != nil {
-		return fmt.Errorf("read settings: %w", err)
-	}
 	defer srv.StopFiles()
 	if code := srv.SetupCode(); code != "" {
 		// Plain text, not a log record: a person reads this once on the host.
@@ -202,7 +209,7 @@ func serve(args []string) error {
 	}()
 
 	errc := make(chan error, 1)
-	go func() { errc <- httpSrv.ListenAndServe() }()
+	go func() { errc <- httpSrv.Serve(portalLn) }()
 	log.Info("blockyard listening", "addr", *addr, "version", version)
 
 	select {
@@ -217,6 +224,24 @@ func serve(args []string) error {
 		return err
 	}
 	return nil
+}
+
+// listenPortalFirst reserves the LAN portal address before starting any
+// other listener. If after fails, no listener is left behind.
+func listenPortalFirst(addr string, after func(net.Listener) error) (net.Listener, error) {
+	return openPortalFirst(func() (net.Listener, error) { return net.Listen("tcp", addr) }, after)
+}
+
+func openPortalFirst(open func() (net.Listener, error), after func(net.Listener) error) (net.Listener, error) {
+	ln, err := open()
+	if err != nil {
+		return nil, err
+	}
+	if err := after(ln); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
 }
 
 // passwd sets an account's password from the host. It is the recovery path

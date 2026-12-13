@@ -100,8 +100,9 @@ func (f *FileServer) Handler() http.Handler {
 		// player's line slow. Each download gets its own limit instead.
 		http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadTime))
 		h.Set("Content-Type", "application/zip")
-		// The name never changes for these bytes.
-		h.Set("Cache-Control", "public, max-age=86400, immutable")
+		// Approval controls whether this public URL exists. Do not let an
+		// intermediary keep serving it after a parent retires the pack.
+		h.Set("Cache-Control", "no-store")
 		http.ServeContent(w, r, "", time.UnixMilli(p.CreatedAt), file)
 	})
 }

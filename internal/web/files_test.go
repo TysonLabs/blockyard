@@ -48,7 +48,8 @@ func TestFiles_PublicListenerServesOnlyLibraryPacks(t *testing.T) {
 	}
 	resp, body := get("GET", link)
 	if resp.StatusCode != http.StatusOK || body != string(data) || resp.Header.Get("Content-Type") != "application/zip" ||
-		resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Content-Length") != strconv.Itoa(len(data)) || len(resp.Cookies()) != 0 {
+		resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Cache-Control") != "no-store" ||
+		resp.Header.Get("Content-Length") != strconv.Itoa(len(data)) || len(resp.Cookies()) != 0 {
 		t.Fatalf("pack: %d %v", resp.StatusCode, resp.Header)
 	}
 	if resp, body := get("HEAD", link); resp.StatusCode != http.StatusOK || body != "" || resp.Header.Get("Content-Length") != strconv.Itoa(len(data)) {
