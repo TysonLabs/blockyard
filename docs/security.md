@@ -205,6 +205,28 @@ play its sounds.
   lets it run nothing. Names and descriptions from a pack are escaped like all text.
 - **Limits.** 250 MB a pack (the game's own limit), 20,000 files, 100 packs, 10 waiting.
 
+### The pack creator
+
+- **No approval step.** A pack built in the creator is in the library at once. Every
+  file in it is a picture that Blockyard decoded and wrote again itself, at a path the
+  game has, plus a `pack.mcmeta` that Blockyard wrote. Nothing in it comes from a file
+  that somebody uploaded. A parent can look at it on the pack page and take it out.
+  A new build of the same pack is a new library pack; it does not return to a server
+  that a parent took it off.
+- **What the browser sends** is a PNG as text. It is refused unless it decodes as a PNG
+  of exactly the size of the game's picture. The size is read before the picture is
+  decoded. Only the pixels are kept.
+- **Where a picture can go.** Only to a block or item picture that the chosen version's
+  game file has. The path is checked against a fixed pattern and then against the file.
+- **Outbound.** Blockyard fetches the game file from Mojang (`piston-meta.mojang.com`,
+  `piston-data.mojang.com`), over HTTPS, without redirects, with size limits, and keeps
+  it only when its SHA-1 is the one Mojang's version list leads to. The version a person
+  names must be a release in that list. The game file is never run and never served;
+  only single pictures go to signed-in users.
+- **Mojang's pictures stay Mojang's.** They are not part of Blockyard and not in this
+  repository. Each host fetches them from Mojang for its own use.
+- **Limits.** 30 packs in the creator, 2,500 painted pictures a pack, 256 KB a picture.
+
 ### The public file listener
 
 Players' games fetch a pack from the **File port**. A parent forwards that one port on the

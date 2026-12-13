@@ -35,7 +35,10 @@ Early. This build has:
 - **Texture packs.** Import a resource pack as a zip. Blockyard checks it and shows its
   pictures and sounds. A pack that a server manager imports waits for a parent. A server
   offers a library pack to its players; their games fetch it from a small public file
-  listener that serves nothing else. A pack creator is **not built yet**.
+  listener that serves nothing else.
+- **Pack creator.** Paint the game's block and item pictures in the browser and build a
+  texture pack from them. Blockyard gets the game's own pictures from Mojang for the
+  Minecraft version you choose. A pack built there is in the library at once.
 
 A console, Bedrock players and backups are **not built yet**. The
 plan is in [docs/roadmap.md](docs/roadmap.md).

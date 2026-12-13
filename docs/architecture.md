@@ -16,17 +16,19 @@ There is no separate front-end build at run time and no external service.
 | `internal/chatlog` | Reads player events (chat, private messages, joins, commands) out of console lines. Pure functions; `testdata/` holds real captures |
 | `internal/archive` | The archiver: follows each running server's log and stores the events |
 | `internal/modrinth` | Client for the public Modrinth catalogue: search, versions, and a download that keeps a file only when its size and SHA-512 match |
+| `internal/pack` | Checks a resource pack zip without unpacking it, reads one entry for the preview, and builds a pack from painted pictures |
+| `internal/vanilla` | Gets the game's own block and item pictures: the official game file of one Minecraft version from Mojang, checked against Mojang's checksums |
 | `internal/web` | HTTP server: routes, the guard, handlers, rendering, static files |
 | `web` (package `webassets`) | Embeds `web/templates` and `web/static` into the binary |
 | `deploy/macos` | `blockyard-host`: installs a released build as a launchd service on a Mac and updates it. Not part of the binary |
 | `tools/css` | Node toolchain that compiles the CSS and vendors Alpine, Inter and the icons. Build time only |
 
-`internal/web` depends on `internal/store`, `internal/auth`, `internal/servers` and
-`internal/modrinth`.
+`internal/web` depends on `internal/store`, `internal/auth`, `internal/servers`,
+`internal/modrinth`, `internal/pack` and `internal/vanilla`.
 `internal/archive` depends on `internal/store`, `internal/runtime` and `internal/chatlog`.
 `internal/servers` depends on `internal/store` and `internal/runtime`. `internal/store`,
-`internal/auth`, `internal/runtime` and `internal/modrinth` depend on nothing of
-Blockyard's.
+`internal/auth`, `internal/runtime`, `internal/modrinth`, `internal/pack` and
+`internal/vanilla` depend on nothing of Blockyard's.
 
 ## A request
 
@@ -203,6 +205,33 @@ server can offer one of them, and a public file listener hands the file out.
   and `require-resource-pack` from it, in place of anything typed on the game settings
   page. A library pack needs no parent's switch: a parent approved the pack itself.
 - Taking a pack out of the library takes it off every server.
+
+### The pack creator
+
+A project (table `pack_projects`, migration `0008`) is a pack in the making for one
+Minecraft version. Table `pack_textures` holds its painted pictures, one PNG per path of
+the game.
+
+- **The game's pictures.** `internal/vanilla` reads Mojang's version list, then the
+  version's file, then the game file itself, and checks each against the SHA-1 that the
+  step before named. It talks only to `piston-meta.mojang.com` and
+  `piston-data.mojang.com` over HTTPS and follows no redirect. The game file is kept as
+  `<data>/vanilla/<version>.jar`, so a version is fetched once. The pictures
+  (`assets/minecraft/textures/block|item/*.png`) are held in memory; nothing else of the
+  file is read. The pack format comes from the file's `version.json`.
+- **The painter** (`web/static/js/creator.js`) is a canvas. It opens square pictures up
+  to 64 by 64; moving pictures and larger ones are not offered. It sends a picture as a
+  PNG data URL in a normal form post.
+- **Saving.** `pack.CleanPNG` decodes what the browser sent and writes a new PNG of the
+  size the game's picture has. The browser's bytes are not kept. A picture that equals
+  the game's own is not stored. The path must be a picture of that version's game file.
+- **Building.** `pack.Build` writes a zip with `pack.mcmeta` and the painted pictures.
+  The same pictures give the same bytes. The zip goes through `pack.Check` like an
+  import, then `store.RecordBuild` puts it in the library as `approved` with source
+  `creator`. It takes the place of the project's last build: servers that used the old
+  build use the new one from their next start, and the old build is retired and its file
+  deleted. A build a parent took out is not replaced on any server.
+- Creating, deleting and building are in the audit log. Painting one picture is not.
 
 ### The public file listener
 

@@ -1,0 +1,60 @@
+{{define "content"}}
+{{$d := .Data}}
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Pack creator</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Paint the game's blocks and items, then build a texture pack from your pictures. A pack that is built here goes into the library at once.</p>
+</div>
+
+{{template "form-error" .Error}}
+{{if $d.LoadError}}
+{{template "load-error" "The pack creator is unavailable right now."}}
+{{else}}
+
+<form method="post" action="/creator" class="card max-w-3xl space-y-4 p-5">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Start a pack</h2>
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div>
+      <label for="name" class="field-label">Name</label>
+      <input id="name" name="name" type="text" class="field" maxlength="60" autocomplete="off" required value="{{$d.Name}}">
+    </div>
+    <div>
+      <label for="version" class="field-label">Minecraft version</label>
+      {{if $d.Versions}}
+      <select id="version" name="version" class="field">
+        {{range $d.Versions}}<option value="{{.}}">{{.}}</option>{{end}}
+      </select>
+      {{else}}
+      <input id="version" name="version" type="text" class="field" maxlength="12" autocomplete="off" required placeholder="1.21.4">
+      {{end}}
+    </div>
+  </div>
+  <p class="field-help">Choose the version of the server the pack is for. The first pack for a version takes up to a minute to start: Blockyard gets that version's pictures from Mojang.{{if $d.NoList}} The list of versions could not be fetched right now, so type the version.{{end}}</p>
+  <button type="submit" class="btn-primary">{{template "icon-paint-brush" "size-4"}} Start</button>
+</form>
+
+<div class="card overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Packs in the creator</h2>
+  </div>
+  {{if $d.Projects}}
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+    {{range $d.Projects}}
+    <li class="flex flex-wrap items-center justify-between gap-3 p-5">
+      <div class="min-w-0">
+        <p class="font-semibold text-slate-900 dark:text-white"><a href="/creator/{{.ID}}" class="text-emerald-700 hover:underline dark:text-emerald-400">{{.Name}}</a></p>
+        <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">Minecraft {{.Version}}. {{.Painted}} painted {{if eq .Painted 1}}picture{{else}}pictures{{end}}. Started by {{.CreatedName}}, last changed {{datetime .UpdatedAt}}.</p>
+      </div>
+      <div class="flex shrink-0 flex-wrap gap-2">
+        {{if .PackID}}<a href="/packs/{{.PackID}}" class="btn-secondary">Last build</a>{{end}}
+        <a href="/creator/{{.ID}}" class="btn-primary">{{template "icon-paint-brush" "size-4"}} Paint</a>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="p-5 text-sm text-slate-600 dark:text-slate-400">No packs yet. Start one above.</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}

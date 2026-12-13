@@ -29,6 +29,7 @@ import (
 	"github.com/TysonLabs/blockyard/internal/runtime"
 	"github.com/TysonLabs/blockyard/internal/servers"
 	"github.com/TysonLabs/blockyard/internal/store"
+	"github.com/TysonLabs/blockyard/internal/vanilla"
 	"github.com/TysonLabs/blockyard/internal/web"
 )
 
@@ -160,6 +161,7 @@ func serve(args []string) error {
 	srv, err := web.New(ctx, web.Config{
 		CookieSecure: *cookieSecure, Version: version,
 		Catalogue: modrinth.New(version), AddonDir: addonDir, PackDir: filepath.Join(*dataDir, "packs"),
+		Games: vanilla.New(filepath.Join(*dataDir, "vanilla")),
 	}, st, mgr, arc, log)
 	if err != nil {
 		return err

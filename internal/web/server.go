@@ -46,6 +46,9 @@ type Config struct {
 	Catalogue Catalogue
 	// AddonDir is where the library's files are kept.
 	AddonDir string
+	// Games gets the game's own textures for the pack creator. Nil turns
+	// the creator off.
+	Games Games
 	// PackDir is where the resource packs are kept. Empty turns imports
 	// off.
 	PackDir string
@@ -261,6 +264,16 @@ func (s *Server) routes() []route {
 		{"POST /library/packs/{id}/approve", accessParent, s.handlePackApprove},
 		{"POST /library/packs/{id}/decline", accessParent, s.handlePackDecline},
 		{"POST /library/packs/{id}/retire", accessParent, s.handlePackRetire},
+
+		// The pack creator: paint the game's pictures, build a pack.
+		{"GET /creator", accessUser, s.handleCreator},
+		{"POST /creator", accessUser, s.handleCreatorNew},
+		{"GET /creator/{id}", accessUser, s.handleProject},
+		{"GET /creator/{id}/texture", accessUser, s.handleProjectTexture},
+		{"GET /creator/{id}/paint", accessUser, s.handlePaint},
+		{"POST /creator/{id}/paint", accessUser, s.handlePaintSave},
+		{"POST /creator/{id}/build", accessUser, s.handleProjectBuild},
+		{"POST /creator/{id}/delete", accessUser, s.handleProjectDelete},
 		{"GET /chat", accessParent, s.handleChat},
 		{"POST /chat/words", accessParent, s.handleChatWordAdd},
 		{"POST /chat/words/remove", accessParent, s.handleChatWordRemove},
