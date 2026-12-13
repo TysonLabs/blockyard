@@ -97,6 +97,7 @@ func TestCheck_Refusals(t *testing.T) {
 		"archive: \"assets/x.html": {"pack.mcmeta", meta, "assets/x.html", "<script>"},
 		"archive: \"assets/x.SVG":  {"pack.mcmeta", meta, "assets/x.SVG", "<svg>"},
 		"archive: \"mods/a.jar":    {"pack.mcmeta", meta, "mods/a.jar", "PK"},
+		"archive: \"x.desktop":     {"pack.mcmeta", meta, "x.desktop", "[Desktop Entry]"},
 		"archive: \"run.command":   {"pack.mcmeta", meta, "run.command", "#!/bin/sh"},
 		"name that is not allowed": {"pack.mcmeta", meta, "assets/../../etc/passwd.txt", "x"},
 		"not allowed: \"/abs":      {"pack.mcmeta", meta, "/abs.txt", "x"},

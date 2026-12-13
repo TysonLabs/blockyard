@@ -67,7 +67,12 @@ func (f *FileServer) Handler() http.Handler {
 		p, err := f.store.PackByPublicID(r.Context(), id)
 		if err != nil {
 			if !errors.Is(err, store.ErrNotFound) {
+				// Not "there is no such pack": say "try again", so a game
+				// does not take a database hiccup for a missing pack.
 				f.log.Error("public pack read failed", "error", err)
+				h.Set("Retry-After", "30")
+				http.Error(w, "try again", http.StatusServiceUnavailable)
+				return
 			}
 			notFound()
 			return

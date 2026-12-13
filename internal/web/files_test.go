@@ -77,16 +77,6 @@ func TestFiles_PublicListenerServesOnlyLibraryPacks(t *testing.T) {
 	}
 }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
-}
-
 // The listener follows the setting: it opens, moves and closes, and a
 // port that is taken is reported, not fatal.
 func TestFiles_ListenerFollowsTheSetting(t *testing.T) {
@@ -102,7 +92,12 @@ func TestFiles_ListenerFollowsTheSetting(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode == http.StatusNotFound
 	}
-	a, b := freePort(t), freePort(t)
+	// Hold both ports while they are chosen, so they are two ports.
+	la, _ := net.Listen("tcp", "127.0.0.1:0")
+	lb, _ := net.Listen("tcp", "127.0.0.1:0")
+	a, b := la.Addr().(*net.TCPAddr).Port, lb.Addr().(*net.TCPAddr).Port
+	la.Close()
+	lb.Close()
 	save := func(port int) response {
 		return parent.postForm("/settings", settingsForm(func(f url.Values) { f.Set("files_port", strconv.Itoa(port)); f.Set("public_host", "play.example.net") }))
 	}

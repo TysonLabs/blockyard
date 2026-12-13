@@ -65,7 +65,7 @@ func IsBad(err error) (string, bool) {
 // serves a pack as one zip and shows only its pictures and sounds.
 var deniedExt = func() map[string]bool {
 	m := map[string]bool{}
-	for _, e := range strings.Fields(`exe dll com scr pif cpl msi msp bat cmd ps1 psm1 vbs vbe js mjs jse wsf wsh hta lnk url reg
+	for _, e := range strings.Fields(`exe dll com scr pif cpl msi msp bat cmd ps1 psm1 vbs vbe js mjs jse wsf wsh hta lnk url reg desktop
 		jar class war ear apk ipa app dmg pkg deb rpm appimage sh bash zsh fish command csh ksh py pyc pyw rb pl php
 		html htm xhtml shtml svg swf so dylib elf out run
 		zip 7z rar tar gz tgz bz2 xz zst cab iso img
