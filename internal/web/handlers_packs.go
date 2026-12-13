@@ -269,6 +269,8 @@ func (s *Server) handlePack(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if p.Live() {
 			s.log.Error("pack file open failed", "pack_id", p.ID, "error", err)
+			s.renderError(w, r, http.StatusServiceUnavailable, "This pack's file cannot be read right now.")
+			return
 		}
 		view.NoFile = true
 	} else {

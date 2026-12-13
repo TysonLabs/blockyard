@@ -149,6 +149,7 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 	seen := map[string]bool{}
 	var meta *zip.File
 	nested := ""
+	var outside []string
 	for _, f := range zr.File {
 		name := f.Name
 		if !cleanName(name) {
@@ -179,7 +180,9 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 				nested = name
 			}
 			if kind != "text" {
-				return nil, bad("the game's files must be in the assets folder: %s is outside it", shown(name))
+				// Allowed only inside an overlay folder that pack.mcmeta
+				// names; that is known after the loop.
+				outside = append(outside, name)
 			}
 		}
 		usize := int64(f.UncompressedSize64)
@@ -212,6 +215,11 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 			MaxFormat   json.RawMessage `json:"max_format"`
 			Description json.RawMessage `json:"description"`
 		} `json:"pack"`
+		Overlays struct {
+			Entries []struct {
+				Directory string `json:"directory"`
+			} `json:"entries"`
+		} `json:"overlays"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil || doc.Pack == nil {
 		return nil, bad(`pack.mcmeta is not valid: it must be JSON with a "pack" part`)
@@ -221,6 +229,18 @@ func Check(r io.ReaderAt, size int64) (*Info, error) {
 	info.MaxFormat = formatNumber(doc.Pack.MaxFormat)
 	if info.Format == 0 && info.MinFormat == 0 {
 		return nil, bad(`pack.mcmeta does not say which Minecraft version the pack is for (it has no "pack_format")`)
+	}
+	// A pack for more than one Minecraft version keeps extra copies of
+	// its files in overlay folders: <folder>/assets/...
+	overlays := map[string]bool{}
+	for _, o := range doc.Overlays.Entries {
+		overlays[o.Directory] = true
+	}
+	for _, name := range outside {
+		dir, rest, _ := strings.Cut(name, "/")
+		if !overlays[dir] || !strings.HasPrefix(rest, "assets/") {
+			return nil, bad("the game's files must be in the assets folder: %s is outside it", shown(name))
+		}
 	}
 	var text string
 	if json.Unmarshal(doc.Pack.Description, &text) == nil {

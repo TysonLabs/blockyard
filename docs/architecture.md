@@ -180,7 +180,8 @@ A resource pack is a zip that players' games download. This layer is the library
 no server uses a pack yet.
 
 - `internal/pack` checks a zip without unpacking it to disk: `pack.mcmeta` at the top
-  with a pack format, clean entry names, no file twice, only the kinds of file the game
+  with a pack format, clean entry names, no file twice, the game's files under `assets/` or under an overlay
+  folder that `pack.mcmeta` names, only the kinds of file the game
   reads (pictures, sounds, fonts, text), and limits on size and file count. It reads
   single entries with a size limit for the pack page.
 - `internal/store/packs.go` and table `packs` (migration `0006`) hold the library. A pack

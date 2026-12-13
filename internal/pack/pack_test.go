@@ -53,6 +53,20 @@ func TestCheck_GoodPack(t *testing.T) {
 	}
 }
 
+// A pack for several Minecraft versions has overlay folders that its
+// pack.mcmeta names. Files in a folder it does not name are refused.
+func TestCheck_Overlays(t *testing.T) {
+	m := `{"pack":{"pack_format":34,"description":"x"},"overlays":{"entries":[{"formats":[42,46],"directory":"v2"}]}}`
+	if _, err := check(Zip(t, "pack.mcmeta", m, "assets/a.png", "1", "v2/assets/minecraft/textures/a.png", "2")); err != nil {
+		t.Fatalf("a named overlay was refused: %v", err)
+	}
+	for _, name := range []string{"v3/assets/a.png", "v2/textures/a.png", "v2/a.png"} {
+		if reason, _ := IsBad(func() error { _, err := check(Zip(t, "pack.mcmeta", m, name, "x")); return err }()); !strings.Contains(reason, "outside it") {
+			t.Errorf("%s: %q", name, reason)
+		}
+	}
+}
+
 func TestCheck_Formats(t *testing.T) {
 	for metaText, want := range map[string][3]int{
 		`{"pack":{"pack_format":15,"description":{"text":"x"}}}`:                      {15, 0, 0},

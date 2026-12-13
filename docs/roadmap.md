@@ -83,7 +83,7 @@ The archive, the parent page, filters and watch words are built; see
 
 ### 6. Texture packs and files for friends
 
-Done: the pack library (import, checks, a parent's approval).
+The pack library (import, checks, a parent's approval) is built.
 
 - A public file listener: a second, small listener that serves only pack files and join
   pages under long random names, never the portal. It needs one port forward.
