@@ -218,6 +218,38 @@ including deleted ones.
 
 What is and is not recorded is in [security.md](security.md).
 
+### Chat review (parent)
+
+Blockyard can send the new chat lines to a language model every few minutes and tell you
+when the model points something out. You need a model server with the "chat completions"
+interface that the host can reach, for example one that runs on the host itself.
+
+1. Open **Chat review** in the menu.
+2. Type the model address (for example `http://127.0.0.1:8080/v1`) and the model's name.
+3. Leave "Minutes between reviews" at 5, or change it (1 to 1440).
+4. For notifications on your phone: install the ntfy app, subscribe to a long random
+   topic, and type the same topic here. Choose from which severity you want to hear
+   (medium unless changed).
+5. Select "Review new chat" and save.
+6. Press "Test the model" and "Send a test notification".
+
+The review starts with chat that is written after you turn it on. The page shows:
+
+- **Status**: the last look for new chat, the next look, the last batch that was sent, and
+  how many reviews failed in a row.
+- **Last batch**: success or failure, the number of lines, the severity, the model's
+  summary, and the lines it pointed out with its reason.
+- **Batches**: the newest 50 batches. A look that finds no new chat sends nothing and is
+  not listed.
+
+When a review fails, its lines wait and are sent again at the next review. After three
+failures in a row you get one notification "chat review is not working", and a red notice
+shows on the first page and on this page until a review works again. Common causes: the
+model server is not running, the address or the model name is wrong.
+
+"Review now" does not wait for the interval. The log names each failed review with
+`chat review failed`.
+
 ## Game settings
 
 On a server page, **Game settings** opens every setting of the server's

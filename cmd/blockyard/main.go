@@ -27,6 +27,7 @@ import (
 	"github.com/TysonLabs/blockyard/internal/auth"
 	"github.com/TysonLabs/blockyard/internal/fabricmeta"
 	"github.com/TysonLabs/blockyard/internal/modrinth"
+	"github.com/TysonLabs/blockyard/internal/review"
 	"github.com/TysonLabs/blockyard/internal/runtime"
 	"github.com/TysonLabs/blockyard/internal/servers"
 	"github.com/TysonLabs/blockyard/internal/store"
@@ -159,10 +160,15 @@ func serve(args []string) error {
 		return fmt.Errorf("read servers: %w", err)
 	}
 
+	// Chat review: new chat goes to the parent's model every few minutes.
+	reviewer := review.New(st, review.NewModel(), review.NewNtfy(), log)
+	go reviewer.Run(ctx)
+
 	srv, err := web.New(ctx, web.Config{
 		CookieSecure: *cookieSecure, Version: version,
 		Catalogue: modrinth.New(version), AddonDir: addonDir, PackDir: filepath.Join(*dataDir, "packs"),
 		Loaders: fabricmeta.New(),
+		Review:  reviewer,
 		Games:   vanilla.New(filepath.Join(*dataDir, "vanilla")),
 	}, st, mgr, arc, log)
 	if err != nil {

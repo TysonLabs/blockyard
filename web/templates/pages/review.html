@@ -1,0 +1,184 @@
+{{define "content"}}
+{{$d := .Data}}
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Chat review</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Every few minutes Blockyard sends the new chat lines to a language model that you choose, and tells you when the model points something out. <a href="/chat" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">The chat itself is on the Chat page.</a></p>
+</div>
+
+{{template "form-error" .Error}}
+{{if $d.Broken}}
+<div role="alert" class="banner-error"><strong>Chat review is not working.</strong> The last {{$d.Cfg.Failures}} reviews failed. New chat is not being reviewed. The lines wait and are sent when the review works again.{{if $d.Last}}{{if $d.Last.Error}} Last error: {{$d.Last.Error}}.{{end}}{{end}}</div>
+{{end}}
+{{if $d.LoadError}}
+{{template "load-error" "The chat review data is unavailable right now."}}
+{{else}}
+
+<div class="card space-y-3 p-5">
+  <div class="flex flex-wrap items-center gap-3">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Status</h2>
+    {{if not $d.Cfg.Enabled}}<span class="pill pill-neutral">Off</span>
+    {{else if $d.Broken}}<span class="pill pill-danger">Not working</span>
+    {{else if $d.Cfg.Failures}}<span class="pill pill-warning">Last review failed</span>
+    {{else}}<span class="pill pill-success">On</span>{{end}}
+    <span class="grow"></span>
+    {{if and $d.Available $d.Cfg.Enabled}}
+    <form method="post" action="/chat/review/run">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">Review now</button>
+    </form>
+    {{end}}
+  </div>
+  <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <dt class="text-slate-500 dark:text-slate-400">Last look for new chat</dt>
+      <dd class="font-medium text-slate-900 dark:text-white">{{if $d.Cfg.CheckedAt}}{{datetime $d.Cfg.CheckedAt}}{{else}}Not yet{{end}}</dd>
+    </div>
+    <div>
+      <dt class="text-slate-500 dark:text-slate-400">Next look</dt>
+      <dd class="font-medium text-slate-900 dark:text-white">{{if $d.NextAt}}{{datetime $d.NextAt}}{{else if $d.Cfg.Enabled}}Within a minute{{else}}Off{{end}}</dd>
+    </div>
+    <div>
+      <dt class="text-slate-500 dark:text-slate-400">Last batch sent</dt>
+      <dd class="font-medium text-slate-900 dark:text-white">{{if $d.Last}}{{datetime $d.Last.FinishedAt}}{{else}}None yet{{end}}</dd>
+    </div>
+    <div>
+      <dt class="text-slate-500 dark:text-slate-400">Failed reviews in a row</dt>
+      <dd class="font-medium text-slate-900 dark:text-white">{{$d.Cfg.Failures}} <span class="font-normal text-slate-500 dark:text-slate-400">(you are told at {{$d.AlarmAfter}})</span></dd>
+    </div>
+  </dl>
+  {{with $d.Last}}
+  <div class="rounded-lg border border-slate-200 p-4 text-sm dark:border-slate-700">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-semibold text-slate-900 dark:text-white">Last batch</span>
+      {{if .OK}}<span class="pill pill-success">Success</span>{{else}}<span class="pill pill-danger">Failed</span>{{end}}
+      {{if .OK}}{{template "severity-pill" .Severity}}{{end}}
+      <span class="text-slate-500 dark:text-slate-400">{{.Messages}} chat {{if eq .Messages 1}}line{{else}}lines{{end}}{{if .Notified}} · you were notified{{end}}</span>
+    </div>
+    {{if .OK}}
+    <p class="mt-2 text-slate-900 dark:text-white">{{if .Summary}}{{.Summary}}{{else}}The model gave no summary.{{end}}</p>
+    {{else}}
+    <p class="mt-2 text-rose-700 dark:text-rose-300">{{.Error}}. These lines are sent again at the next review.</p>
+    {{end}}
+    {{if .Flagged}}
+    <ul class="mt-3 space-y-2">
+      {{range .Flagged}}
+      <li class="rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/30">
+        <div class="text-xs text-slate-500 dark:text-slate-400">{{datetime (nsToMs .AtNs)}} · {{.Server}} · <span class="font-medium text-slate-900 dark:text-white">{{.Player}}{{if .Target}} to {{.Target}}{{end}}</span></div>
+        <div class="break-words text-slate-900 dark:text-white">{{.Body}}</div>
+        {{if .Reason}}<div class="text-xs font-medium text-amber-800 dark:text-amber-300">{{.Reason}}</div>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+
+<div class="card overflow-hidden">
+  <div class="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Batches</h2>
+    <p class="field-help">The newest {{len $d.Runs}} batches that were sent to the model. A look that finds no new chat sends nothing and is not listed.</p>
+  </div>
+  {{if $d.Runs}}
+  <div class="min-w-full overflow-x-auto">
+    <table class="min-w-full align-middle text-sm">
+      <thead>
+        <tr class="border-b-2 border-slate-100 dark:border-slate-800">
+          <th class="th">Sent</th>
+          <th class="th">Result</th>
+          <th class="th">Lines</th>
+          <th class="th">Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $d.Runs}}
+        <tr class="border-b border-slate-100 dark:border-slate-800">
+          <td class="td whitespace-nowrap text-slate-600 dark:text-slate-400">{{datetime .FinishedAt}}{{if eq .Cause "manual"}} <span class="pill pill-neutral">by hand</span>{{end}}</td>
+          <td class="td whitespace-nowrap">{{if .OK}}<span class="pill pill-success">Success</span>{{else}}<span class="pill pill-danger">Failed</span>{{end}}</td>
+          <td class="td whitespace-nowrap">{{.Messages}}</td>
+          <td class="td min-w-72 break-words">
+            {{if .OK}}{{template "severity-pill" .Severity}} {{.Summary}}{{if .Flagged}} <span class="text-slate-500 dark:text-slate-400">({{len .Flagged}} pointed out)</span>{{end}}{{if .Notified}} <span class="pill pill-info">notified</span>{{end}}
+            {{else}}<span class="text-rose-700 dark:text-rose-300">{{.Error}}</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="px-5 py-6 text-sm text-slate-500 dark:text-slate-400">No batch was sent yet.</p>
+  {{end}}
+</div>
+
+<form method="post" action="/chat/review" class="card space-y-4 p-5">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Settings</h2>
+  <label class="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
+    <input type="checkbox" name="enabled" value="1" class="size-4 rounded border-slate-300 accent-emerald-600" {{if $d.Cfg.Enabled}}checked{{end}}>
+    <span>Review new chat</span>
+  </label>
+  <p class="field-help">The review starts with the chat that is written after you turn it on. Older chat is not sent. Chat, private messages and /me actions are sent; joins and commands are not.</p>
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div>
+      <label for="llm_url" class="field-label">Model address</label>
+      <input id="llm_url" name="llm_url" type="text" value="{{$d.Cfg.LLMURL}}" class="field font-mono" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div>
+      <label for="model" class="field-label">Model name</label>
+      <input id="model" name="model" type="text" value="{{$d.Cfg.Model}}" class="field font-mono" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false">
+    </div>
+    <div>
+      <label for="interval_min" class="field-label">Minutes between reviews</label>
+      <input id="interval_min" name="interval_min" type="number" min="1" max="1440" value="{{$d.Cfg.IntervalMin}}" class="field font-mono" required>
+    </div>
+  </div>
+  <p class="field-help">The address of a model server with the "chat completions" interface, for example one that runs on this computer. The chat lines go to this address, so use a model in your home.</p>
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div>
+      <label for="ntfy_url" class="field-label">Notification server (ntfy)</label>
+      <input id="ntfy_url" name="ntfy_url" type="text" value="{{$d.Cfg.NtfyURL}}" class="field font-mono" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div>
+      <label for="ntfy_topic" class="field-label">Notification topic</label>
+      <input id="ntfy_topic" name="ntfy_topic" type="text" value="{{$d.Cfg.NtfyTopic}}" class="field font-mono" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+    </div>
+    <div>
+      <label for="min_severity" class="field-label">Notify me from</label>
+      <select id="min_severity" name="min_severity" class="field">
+        {{range $d.Severities}}<option value="{{.}}" {{if eq . $d.Cfg.MinSeverity}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+  </div>
+  <p class="field-help">Subscribe to the topic in the ntfy app on your phone. Anybody who knows the topic can read its notifications, so use a long random one. Without a topic you get no notifications: this page is then the only place that shows a finding or a failure.</p>
+  <label class="flex items-center gap-2 text-sm text-slate-900 dark:text-white">
+    <input type="checkbox" name="include_summary" value="1" class="size-4 rounded border-slate-300 accent-emerald-600" {{if $d.Cfg.IncludeSummary}}checked{{end}}>
+    <span>Put the model's summary in the notification</span>
+  </label>
+  <p class="field-help">Off: a notification says only how serious the finding is and how many lines it is about. On: it also holds the model's one or two sentences, which then leave your home through the notification server.</p>
+  <div class="flex justify-end">
+    <button type="submit" class="btn-primary">Save</button>
+  </div>
+</form>
+
+{{if $d.Available}}
+<div class="card space-y-3 p-5">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Test the saved settings</h2>
+  <div class="flex flex-wrap gap-3">
+    <form method="post" action="/chat/review/test">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="what" value="model">
+      <button type="submit" class="btn-secondary">Test the model</button>
+    </form>
+    <form method="post" action="/chat/review/test">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="what" value="notify">
+      <button type="submit" class="btn-secondary">Send a test notification</button>
+    </form>
+  </div>
+  <p class="field-help">The model test sends one sample line ("want to build a house together?"), not real chat. It can take up to 45 seconds.</p>
+</div>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "severity-pill"}}<span class="pill {{if eq . "high"}}pill-danger{{else if eq . "medium"}}pill-warning{{else if eq . "low"}}pill-info{{else}}pill-neutral{{end}}">{{if eq . "none"}}nothing found{{else}}{{.}}{{end}}</span>{{end}}

@@ -37,6 +37,7 @@ type env struct {
 	cat     *fakeCatalogue
 	games   *fakeGames
 	loaders *fakeLoaders
+	review  *fakeReviewer
 	// addonDir is where the library's files go.
 	addonDir string
 }
@@ -67,7 +68,8 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	mgr.SetAddonDir(addonDir)
 	games := newFakeGames(t)
 	loaders := &fakeLoaders{}
-	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test", Catalogue: cat, Games: games, Loaders: loaders, AddonDir: addonDir, PackDir: filepath.Join(filepath.Dir(addonDir), "packs")}, st, mgr, arc, log)
+	reviewer := &fakeReviewer{}
+	srv, err := New(context.Background(), Config{HashParams: cheapHash, Version: "test", Catalogue: cat, Games: games, Loaders: loaders, Review: reviewer, AddonDir: addonDir, PackDir: filepath.Join(filepath.Dir(addonDir), "packs")}, st, mgr, arc, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,7 @@ func startEnv(t *testing.T, st *store.Store) *env {
 	arcDone := make(chan struct{})
 	go func() { arc.Run(arcCtx); close(arcDone) }()
 	t.Cleanup(func() { arcStop(); <-arcDone })
-	return &env{t: t, store: st, srv: srv, ts: ts, rt: rt, mgr: mgr, cat: cat, games: games, loaders: loaders, addonDir: addonDir}
+	return &env{t: t, store: st, srv: srv, ts: ts, rt: rt, mgr: mgr, cat: cat, games: games, loaders: loaders, review: reviewer, addonDir: addonDir}
 }
 
 // newEnvWithFamily starts a server that already has a parent ("dana") and a

@@ -31,6 +31,8 @@ type homeView struct {
 	Busy bool
 	// RuntimeDown is set when Docker does not answer.
 	RuntimeDown bool
+	// ReviewBroken tells a parent that chat review keeps failing.
+	ReviewBroken bool
 }
 
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +46,13 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view.Settings = set
+	if stateOf(r).user.Role == store.RoleParent {
+		// A read that fails here is not worth an error page: the Chat
+		// review page shows the same state.
+		if rc, err := s.store.ReviewConfig(r.Context()); err == nil {
+			view.ReviewBroken = rc.Enabled && rc.Failures >= store.FailuresBeforeAlarm
+		}
+	}
 	for _, sv := range list {
 		st := s.mgr.Status(r.Context(), sv)
 		view.Rows = append(view.Rows, serverRow{S: sv, St: st})

@@ -58,6 +58,11 @@ The gate is `make vet && make test && make build && make css-check`.
   the log into the archive, remove). Never remove a server's container another way. The
   parser (`internal/chatlog`) only knows formats captured from real servers
   (`testdata/`); add a capture before you add a pattern.
+- **Chat review can fail, but not in silence, and not because of what somebody wrote.** A
+  model's answer that cannot be read is a failed run, never "nothing found". A failed run
+  keeps its lines for the next run. A chat line must never be able to stop the review:
+  see "Chat review" in [docs/architecture.md](docs/architecture.md). Chat leaves the host
+  only to the model address a parent typed; a notification holds no chat text.
 - **Game settings: everything is open except the parent's controls.** A line of
   `server.properties` is built only by `store.PropertyLines`, which ends with the locked
   keys. Close a key in `lockedProps`; never send a property from another place, and never

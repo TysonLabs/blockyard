@@ -139,6 +139,35 @@ Blockyard is made for one house. The design assumes:
   child who wants to avoid one can.
 - Tell the other children's parents. See [roadmap.md](roadmap.md).
 
+### Chat review
+
+- **Where chat goes.** The new chat lines (server name, player name, text) go to the model
+  address that a parent typed, over plain `http` or `https`, and nowhere else. Use a model
+  on the host or in your home. Blockyard sends no key with the request, so a paid service
+  on the internet does not work by accident.
+- **Notifications leave the home.** They go to the ntfy server the parent chose
+  (`ntfy.sh` unless changed). A notification holds the severity and a count of lines. It
+  holds the model's summary only when a parent turned that on. It never holds a chat line
+  or a player's name, unless the model put one in its summary.
+- **The topic is a password.** Anybody who knows the ntfy topic can read its
+  notifications and send false ones. Use a long random topic. The audit log records that
+  the settings changed, not the topic.
+- **Only a parent** can read the page, change the settings, start a review or run a test.
+  The settings change is in the audit log.
+- **Chat text is an attack on the model.** A player can write a line that tells the model
+  to answer "nothing found". The question tells the model to treat chat as data, and a
+  line that breaks the model's answer is shown to the parent instead of stopping the
+  review. A model can still be talked round, and it also makes plain mistakes in both
+  directions. Chat review is a help, not a guarantee: the archive and the watch words do
+  not depend on it.
+- **A review that does not work is said out loud.** A model that is down or an answer
+  that cannot be read is a failed run, never a clean one. Three failed runs in a row
+  send a notification and put a red notice on the parent's first page.
+- **Limits.** While nobody writes chat, nothing is sent, so a model that is down is
+  noticed with the next chat, and the notification comes after three tries (15 minutes at
+  the default interval). Without a topic there is no notification at all, only the page.
+- The model's words are shown as plain text. The pages do not run them.
+
 ## Game settings
 
 The rule: a server manager may change anything about the game, also in ways that break

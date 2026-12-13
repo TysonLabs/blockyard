@@ -15,6 +15,7 @@ There is no separate front-end build at run time and no external service.
 | `internal/servers` | The manager: turns the desired state in the database into containers |
 | `internal/chatlog` | Reads player events (chat, private messages, joins, commands) out of console lines. Pure functions; `testdata/` holds real captures |
 | `internal/archive` | The archiver: follows each running server's log and stores the events |
+| `internal/review` | Chat review: sends the new chat lines to the parent's language model in batches, stores the verdicts, notifies through ntfy |
 | `internal/modrinth` | Client for the public Modrinth catalogue: search, versions, and a download that keeps a file only when its size and SHA-512 match |
 | `internal/pack` | Checks a resource pack zip without unpacking it, reads one entry for the preview, and builds a pack from painted pictures |
 | `internal/vanilla` | Gets the game's own block and item pictures: the official game file of one Minecraft version from Mojang, checked against Mojang's checksums |
@@ -29,6 +30,7 @@ There is no separate front-end build at run time and no external service.
 `internal/modrinth`, `internal/pack`, `internal/vanilla`, `internal/mrpack` and
 `internal/fabricmeta`.
 `internal/archive` depends on `internal/store`, `internal/runtime` and `internal/chatlog`.
+`internal/review` depends on `internal/store`.
 `internal/servers` depends on `internal/store` and `internal/runtime`. `internal/store`,
 `internal/auth`, `internal/runtime`, `internal/modrinth`, `internal/pack`,
 `internal/vanilla`, `internal/mrpack` and `internal/fabricmeta` depend on nothing of
@@ -147,6 +149,42 @@ To add a choice to a server: a column in a new migration, the field in `store.Se
 To support another log format: capture a real log into `internal/chatlog/testdata`, add
 the expected events to the tests, then add the pattern. Every pattern is anchored at the
 start of the line, after the server's own prefix.
+
+### Chat review
+
+`internal/review` reads the archive; it never changes it. One worker (`review.Worker`,
+started in `main`) looks every 20 seconds whether a review is due by the parent's interval
+(5 minutes by default), and runs at once when a parent presses "Review now". One run:
+
+1. Read the chat, private messages and actions with an id above the position
+   (`chat_review_config.watermark`), oldest first: at most 150 lines and 12 000
+   characters. What does not fit waits for the next run. No new lines: only the time of
+   the look is stored, and nothing is sent.
+2. Send them as one numbered list to the model (`POST <address>/chat/completions`, the
+   interface that local model servers offer). The model answers with a severity (none,
+   low, medium, high), a summary and the numbers of the lines it points out.
+3. If the severity reaches the parent's level, send the notification first.
+4. Store the run in `chat_reviews` and move the position, in one transaction.
+
+A run **fails** when the model does not answer, answers with an error status, or when a
+finding cannot be delivered to the notification server. A failed run is stored with its
+error, leaves the position where it was, and adds one to `failures`. The next run sends
+the same lines again. At three failures in a row (`store.FailuresBeforeAlarm`) the worker
+sends one "chat review is not working" notification; `failure_notified` keeps it at one
+until a run works again. The parent's pages show the same state.
+
+A model that answers in a form that cannot be read (`review.ErrBadAnswer`) is handled
+apart, because whoever writes chat could cause it on purpose and stop the review for good:
+
+- `ParseVerdict` first reads the JSON that was asked for. If that is not valid JSON
+  (small models get brackets wrong), it reads the three fields one by one; when the text
+  then names more than one severity, the highest counts.
+- If there is still no severity, the worker halves the batch and asks again, until the
+  model answers. A single line that still gets no usable answer becomes a finding of its
+  own ("the model could not judge this line", severity medium).
+
+The newest 2000 runs are kept. `web.Reviewer` is the worker as the pages use it; the page
+is `/chat/review`, for a parent only.
 
 ## Game settings
 

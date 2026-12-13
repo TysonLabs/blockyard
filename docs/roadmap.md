@@ -32,7 +32,10 @@ The archive, the parent page, filters and watch words are built; see
 [operations.md](operations.md) and [security.md](security.md). Still planned:
 
 - A count of new marked entries on the parent's first page, and "seen" marks.
-- A notice to the parent (email or push) when a watch word appears.
+- A notice to the parent (email or push) when a watch word appears. (Chat review by a
+  language model, with notifications, is built: see [operations.md](operations.md).)
+- Chat review: a look at the model while there is no chat, so that a model that is down is
+  noticed sooner; a rule check that needs no model.
 - Private messages on Fabric servers, with a command-logging mod that Blockyard adds and
   locks. To be verified per mod.
 - Signs, books and renamed items.

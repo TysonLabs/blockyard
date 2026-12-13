@@ -21,6 +21,9 @@
 {{template "load-error" "The servers are unavailable right now."}}
 {{else}}
 
+{{if $d.ReviewBroken}}
+<div role="alert" class="banner-error"><strong>Chat review is not working.</strong> New chat is not being reviewed. <a href="/chat/review" class="font-semibold underline">Open Chat review</a></div>
+{{end}}
 {{if not $d.Settings.EULAAccepted}}
 <div role="status" class="banner-notice">
   {{if $isParent}}
