@@ -269,6 +269,30 @@ If a pack is refused, the message names the reason. The common ones:
 - The zip holds a file the game does not use (for example `.DS_Store` or a `.psd`).
   Take it out and zip again.
 
+### Publish a join page for friends
+
+A join page tells friends outside the house how to get on one server. It needs the
+**Address for friends** and the **File port** (see "Use a pack on a server"), and the
+file port forwarded on the router.
+
+One-time setup (parent): in **Settings**, select **Allow join pages**.
+
+Then, on a server page, part **Join page for friends**:
+
+1. Select **Publish a join page**.
+2. Send the link to your friends. Anybody who has the link can open the page.
+
+The page shows the server's name, address and Minecraft version. For a Fabric server
+with mods it also has a modpack file. A friend opens that file with the Modrinth App or
+Prism Launcher, which installs the right Minecraft version, Fabric and the mods.
+
+- Give a Fabric server a fixed Minecraft version (not `LATEST`) to get a modpack file.
+- After you change the server's version or mods, select **Update the page**. Until then
+  the page shows no mods. The link stays the same.
+- **Remove the page** ends the link. A new page gets a new link.
+- A parent can end all join pages at once: clear **Allow join pages** in Settings.
+- Publishing needs `api.modrinth.com` and `meta.fabricmc.net` from the host.
+
 ### Make a pack in the creator
 
 **Pack creator** in the menu makes a texture pack from pictures you paint.

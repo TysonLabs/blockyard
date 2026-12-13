@@ -35,7 +35,11 @@ Early. This build has:
 - **Texture packs.** Import a resource pack as a zip. Blockyard checks it and shows its
   pictures and sounds. A pack that a server manager imports waits for a parent. A server
   offers a library pack to its players; their games fetch it from a small public file
-  listener that serves nothing else.
+  listener.
+- **Join pages.** With a parent's switch, a server manager publishes a page for a server
+  that friends open from the internet: the address, the Minecraft version and, for a
+  Fabric server, a modpack file that installs the mods a player's game needs. The page
+  is on the public file listener, under a random link.
 - **Pack creator.** Paint the game's block and item pictures in the browser and build a
   texture pack from them. Blockyard gets the game's own pictures from Mojang for the
   Minecraft version you choose. A pack built there is in the library at once.

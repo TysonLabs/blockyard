@@ -106,6 +106,21 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// readTx runs fn against one database snapshot. ReadOnly is significant:
+// the store's DSN makes ordinary transactions BEGIN IMMEDIATE, while a
+// read-only transaction stays deferred and never takes SQLite's write lock.
+func (s *Store) readTx(ctx context.Context, fn func(querier) error) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
 type migration struct {
 	version int
 	name    string

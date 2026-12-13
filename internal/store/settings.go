@@ -42,6 +42,9 @@ type Settings struct {
 	// AllowResourcePacks lets a server manager set a resource pack: a
 	// download link that every player's game is offered.
 	AllowResourcePacks bool
+	// AllowJoinPages lets a server manager publish a join page for a
+	// server on the public file listener.
+	AllowJoinPages bool
 	// FilesPort is the TCP port of the public file listener, which hands
 	// library packs to players' games. 0 turns it off.
 	FilesPort int
@@ -130,6 +133,7 @@ func (s Settings) encode() map[string]string {
 		"allow_partial_chat":   b(s.AllowPartialChat),
 		"allow_command_blocks": b(s.AllowCommandBlocks),
 		"allow_resource_packs": b(s.AllowResourcePacks),
+		"allow_join_pages":     b(s.AllowJoinPages),
 	}
 }
 
@@ -168,6 +172,7 @@ func decodeSettings(rows map[string]string) (Settings, error) {
 	flag("allow_partial_chat", &s.AllowPartialChat)
 	flag("allow_command_blocks", &s.AllowCommandBlocks)
 	flag("allow_resource_packs", &s.AllowResourcePacks)
+	flag("allow_join_pages", &s.AllowJoinPages)
 	num("max_servers", &s.MaxServers)
 	num("max_running", &s.MaxRunning)
 	num("max_memory_mb", &s.MaxMemoryMB)

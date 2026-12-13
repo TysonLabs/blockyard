@@ -143,6 +143,36 @@
   {{end}}
 </div>
 
+<div class="card space-y-3 p-5">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Join page for friends</h2>
+  <p class="field-help">A page for friends outside the house. It shows the server's name, its address and its Minecraft version{{if eq $s.Kind "fabric"}}, and it has a modpack file that installs the mods a player's game needs{{end}}. Anybody who has the link can open it.</p>
+  {{if $d.Join}}
+    {{if $d.JoinURL}}<p class="text-sm text-slate-900 dark:text-white">Link: <a href="{{$d.JoinURL}}" class="break-all font-mono font-semibold text-emerald-700 underline dark:text-emerald-400" rel="noopener noreferrer" target="_blank">{{$d.JoinURL}}</a></p>{{end}}
+    {{if $d.JoinWhy}}<p class="text-sm font-medium text-amber-700 dark:text-amber-400" role="status">{{$d.JoinWhy}}</p>{{end}}
+    {{if $d.JoinStale}}<p class="text-sm font-medium text-amber-700 dark:text-amber-400" role="status">The server's version or mods changed since the page was published. The page shows no mods until you select "Update the page".</p>{{end}}
+    <p class="field-help">Published by {{$d.Join.PublishedName}}, {{datetime $d.Join.PublishedAt}}. {{len $d.Join.Doc.Mods}} {{if eq (len $d.Join.Doc.Mods) 1}}mod{{else}}mods{{end}} for players{{if $d.Join.Doc.ServerOnly}}, {{$d.Join.Doc.ServerOnly}} only for the server{{end}}{{if $d.Join.HasModpack}}, with a modpack file (Fabric {{$d.Join.Doc.Loader}}){{else if $d.Join.Doc.Mods}}, without a modpack file: give the server a fixed Minecraft version to get one{{end}}.</p>
+    <div class="flex flex-wrap gap-2">
+      {{if $d.JoinAllowed}}
+      <form method="post" action="/servers/{{$s.ID}}/join">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="{{if $d.JoinStale}}btn-primary{{else}}btn-secondary{{end}}">Update the page</button>
+      </form>
+      {{end}}
+      <form method="post" action="/servers/{{$s.ID}}/join/off" data-confirm data-confirm-ok="Remove?">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="btn-secondary">Remove the page</button>
+      </form>
+    </div>
+  {{else if $d.JoinAllowed}}
+    <form method="post" action="/servers/{{$s.ID}}/join">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">Publish a join page</button>
+    </form>
+  {{else}}
+    <p class="text-sm text-slate-500 dark:text-slate-400">A parent has not allowed join pages. The switch is in Settings.</p>
+  {{end}}
+</div>
+
 <div class="card overflow-hidden">
   <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800">
     <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Server log</h2>

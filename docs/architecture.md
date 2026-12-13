@@ -18,17 +18,21 @@ There is no separate front-end build at run time and no external service.
 | `internal/modrinth` | Client for the public Modrinth catalogue: search, versions, and a download that keeps a file only when its size and SHA-512 match |
 | `internal/pack` | Checks a resource pack zip without unpacking it, reads one entry for the preview, and builds a pack from painted pictures |
 | `internal/vanilla` | Gets the game's own block and item pictures: the official game file of one Minecraft version from Mojang, checked against Mojang's checksums |
+| `internal/mrpack` | Writes a Modrinth modpack file (`.mrpack`): one index with the Minecraft version, the loader and each mod's link and checksums |
+| `internal/fabricmeta` | Asks Fabric for the current loader version, for the modpack file |
 | `internal/web` | HTTP server: routes, the guard, handlers, rendering, static files |
 | `web` (package `webassets`) | Embeds `web/templates` and `web/static` into the binary |
 | `deploy/macos` | `blockyard-host`: installs a released build as a launchd service on a Mac and updates it. Not part of the binary |
 | `tools/css` | Node toolchain that compiles the CSS and vendors Alpine, Inter and the icons. Build time only |
 
 `internal/web` depends on `internal/store`, `internal/auth`, `internal/servers`,
-`internal/modrinth`, `internal/pack` and `internal/vanilla`.
+`internal/modrinth`, `internal/pack`, `internal/vanilla`, `internal/mrpack` and
+`internal/fabricmeta`.
 `internal/archive` depends on `internal/store`, `internal/runtime` and `internal/chatlog`.
 `internal/servers` depends on `internal/store` and `internal/runtime`. `internal/store`,
-`internal/auth`, `internal/runtime`, `internal/modrinth`, `internal/pack` and
-`internal/vanilla` depend on nothing of Blockyard's.
+`internal/auth`, `internal/runtime`, `internal/modrinth`, `internal/pack`,
+`internal/vanilla`, `internal/mrpack` and `internal/fabricmeta` depend on nothing of
+Blockyard's.
 
 ## A request
 
@@ -239,9 +243,10 @@ the game.
 the **File port** setting. It is the only part of Blockyard that is meant to be reached
 from the internet.
 
-- The whole of what it answers is `GET` or `HEAD /p/<32 hex>.zip` for a pack that is in
-  the library. Everything else is 404. It has no pages, cookies, forms or sign-in, and it
-  does not share the portal's mux.
+- It answers `GET` or `HEAD /p/<32 hex>.zip` for a pack that is in the library, and
+  `/j/<32 hex>`, `/j/<32 hex>.mrpack` and `/j/join.css` for join pages (below).
+  Everything else is 404. It has no cookies, forms, scripts or sign-in, and it does not
+  share the portal's mux.
 - The name in the link is `packs.public_id`: 16 random bytes, made at import.
 - It follows the setting while Blockyard runs (`FileServer.Apply`): saving the settings
   opens, moves or closes it. A port that cannot be opened is shown on the settings page;
@@ -289,6 +294,26 @@ entries come back if the type is changed back.
 
 A retired entry leaves the library and every server in one transaction. Its file stays on
 disk: a running server still uses it until its next start.
+
+### Join pages
+
+Table `server_joins` (migration `0009`) holds at most one join page per server: a random
+`public_id`, the mods as they were when the page was published (`doc`), the modpack file
+(`mrpack`) and a `mark`.
+
+- `POST /servers/{id}/join` (`handlers_join.go`) makes or renews the page. For a Fabric
+  server with mods it asks the catalogue for each mod's project (does a player's game
+  need it?) and version (the link and SHA-1), and refuses when the catalogue's file is
+  not the approved one. With a fixed Minecraft version it asks `internal/fabricmeta` for
+  the loader version and builds the file with `mrpack.Build`. A server on `LATEST` gets
+  a page that lists the mods, without a file.
+- `store.JoinMark` names what the page was made from: the kind, the version and the
+  add-on ids. `store.JoinByPublicID` compares it with the server's present mark. A page
+  that is out of date shows no mods, and its modpack file answers 404.
+- The public side (`join_public.go`) renders one template from the stored row, the
+  server row and the settings. It makes no outbound request and writes nothing. The
+  parent's switch `allow_join_pages`, a deleted server or a removed page give 404.
+- A renewed page keeps its `public_id`. A removed and new page gets a new one.
 
 ## Static files
 

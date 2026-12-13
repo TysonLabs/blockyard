@@ -241,6 +241,14 @@ type serverView struct {
 	Packs   []*store.Pack
 	PackURL string
 	PackWhy string
+	// Join is the server's join page, or nil. JoinURL is its link, or ""
+	// with JoinWhy saying what is missing. JoinStale: the server changed
+	// since the page was made. JoinAllowed is the parent's switch.
+	Join        *store.Join
+	JoinURL     string
+	JoinWhy     string
+	JoinStale   bool
+	JoinAllowed bool
 }
 
 func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, status int, sv *store.Server, errText string) {
@@ -271,6 +279,25 @@ func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, status int
 			return
 		}
 		view.Pack, view.Packs = sp, lib
+		j, err := s.store.JoinByServer(r.Context(), sv.ID)
+		on, err2 := s.store.ServerAddons(r.Context(), sv.ID)
+		if err != nil || err2 != nil {
+			s.log.Error("join page read failed", "server_id", sv.ID, "error", errors.Join(err, err2))
+			s.renderError(w, r, http.StatusServiceUnavailable, "The server's join page could not be read. Try again.")
+			return
+		}
+		view.Join, view.JoinAllowed = j, set.AllowJoinPages
+		if j != nil {
+			view.JoinStale = j.Mark != store.JoinMark(sv, on)
+			switch view.JoinURL = joinURL(set, j); {
+			case !set.AllowJoinPages:
+				view.JoinURL, view.JoinWhy = "", "A parent turned join pages off in Settings. The link does not work now."
+			case view.JoinURL == "":
+				view.JoinWhy = "Friends cannot open the page yet: a parent must set the address for friends and the file port in Settings."
+			case s.filesError() != "":
+				view.JoinWhy = "Blockyard could not open its file port. A parent can see why in Settings."
+			}
+		}
 		if link := store.PackLinkFor(set, sp); link != nil {
 			view.PackURL = link.URL
 			if s.filesError() != "" {
@@ -447,6 +474,7 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 		AllowPartialChat:   r.PostForm.Get("allow_partial_chat") == "1",
 		AllowCommandBlocks: r.PostForm.Get("allow_command_blocks") == "1",
 		AllowResourcePacks: r.PostForm.Get("allow_resource_packs") == "1",
+		AllowJoinPages:     r.PostForm.Get("allow_join_pages") == "1",
 		Image:              get("image"),
 		PublicHost:         get("public_host"),
 	}
