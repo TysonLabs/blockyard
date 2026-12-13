@@ -96,7 +96,8 @@ func (s *Server) handleGameSettingsSave(w http.ResponseWriter, r *http.Request) 
 	fail := func(status int, text string) {
 		s.renderGame(w, r, status, sv, known, &extraText, text)
 	}
-	if len(extraText) > 16<<10 {
+	// The store allows 60 lines of at most 64+1+300 bytes: about 22 KiB.
+	if len(extraText) > 32<<10 {
 		fail(http.StatusUnprocessableEntity, sentence(store.ErrTooManyProps))
 		return
 	}
