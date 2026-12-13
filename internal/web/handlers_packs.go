@@ -63,7 +63,11 @@ func (s *Server) dropPackFile(ctx context.Context, sha256 string) {
 	if !ok {
 		return
 	}
-	used, err := s.store.PackFileInUse(ctx, sha256)
+	// A client can go away after the database change. File cleanup is still
+	// part of that change, so give it a short server-owned lifetime.
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	used, err := s.store.PackFileInUse(cleanupCtx, sha256)
 	if err != nil || used {
 		if err != nil {
 			s.log.Error("pack file use check failed", "error", err)
@@ -73,6 +77,39 @@ func (s *Server) dropPackFile(ctx context.Context, sha256 string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		s.log.Error("pack file delete failed", "error", err)
 	}
+}
+
+// importPackFile installs a completed temporary file and records it while
+// holding the same lock used by decisions that can delete pack files.
+func (s *Server) importPackFile(ctx context.Context, actor store.Actor, tmpName string, in store.NewPack) (*store.Pack, error) {
+	s.packFilesMu.Lock()
+	defer s.packFilesMu.Unlock()
+	path, ok := s.packPath(in.SHA256)
+	if !ok {
+		return nil, errors.New("pack file path is not available")
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return nil, err
+	}
+	p, err := s.store.ImportPack(ctx, actor, in)
+	if err != nil {
+		// The row was not written. Keep the file only if another pack uses it.
+		s.dropPackFile(ctx, in.SHA256)
+	}
+	return p, err
+}
+
+// changePack records a decision and, when needed, removes its file under the
+// same lock as importPackFile. Without the lock a re-import can install its
+// file between the use check and the deletion.
+func (s *Server) changePack(ctx context.Context, actor store.Actor, id int64, dropFile bool, act func(context.Context, store.Actor, int64) (*store.Pack, error)) (*store.Pack, error) {
+	s.packFilesMu.Lock()
+	defer s.packFilesMu.Unlock()
+	p, err := act(ctx, actor, id)
+	if err == nil && dropFile {
+		s.dropPackFile(ctx, p.SHA256)
+	}
+	return p, err
 }
 
 func (s *Server) handlePackImport(w http.ResponseWriter, r *http.Request) {
@@ -137,23 +174,15 @@ func (s *Server) handlePackImport(w http.ResponseWriter, r *http.Request) {
 		s.renderPacks(w, r, http.StatusInternalServerError, msgSaveFail)
 		return
 	}
-	path, _ := s.packPath(sha256Hex)
-	if err := os.Rename(tmpName, path); err != nil {
-		s.log.Error("pack file move failed", "error", err)
-		s.renderPacks(w, r, http.StatusInternalServerError, msgSaveFail)
-		return
-	}
 	name := strings.TrimSpace(r.PostForm.Get("name"))
 	if name == "" {
 		name = strings.TrimSuffix(filepath.Base(strings.ReplaceAll(fh.Filename, "\\", "/")), ".zip")
 	}
-	p, err := s.store.ImportPack(ctx, store.ActorOf(st.user), store.NewPack{
+	p, err := s.importPackFile(ctx, store.ActorOf(st.user), tmpName, store.NewPack{
 		Name: name, Description: info.Description, Format: info.Format, MinFormat: info.MinFormat, MaxFormat: info.MaxFormat,
 		SHA1: sha1Hex, SHA256: sha256Hex, Size: size, Files: len(info.Entries), MaxBytes: pack.MaxBytes,
 	})
 	if err != nil {
-		// The row was not written. Keep the file only if another pack is it.
-		s.dropPackFile(ctx, sha256Hex)
 		if isRefusal(err) {
 			refuse(sentence(err))
 			return
@@ -320,7 +349,7 @@ func (s *Server) packAction(w http.ResponseWriter, r *http.Request, flashCode st
 		s.renderError(w, r, http.StatusNotFound, "There is no such pack.")
 		return
 	}
-	p, err := act(r.Context(), store.ActorOf(st.user), id)
+	_, err := s.changePack(r.Context(), store.ActorOf(st.user), id, dropFile, act)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.renderError(w, r, http.StatusNotFound, "There is no such pack.")
@@ -332,9 +361,6 @@ func (s *Server) packAction(w http.ResponseWriter, r *http.Request, flashCode st
 		s.log.Error("pack action failed", "id", id, "error", err)
 		s.renderPacks(w, r, http.StatusInternalServerError, msgSaveFail)
 		return
-	}
-	if dropFile {
-		s.dropPackFile(r.Context(), p.SHA256)
 	}
 	s.setFlash(w, flashCode)
 	http.Redirect(w, r, "/packs", http.StatusSeeOther)

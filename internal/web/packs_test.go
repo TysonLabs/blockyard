@@ -4,12 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TysonLabs/blockyard/internal/store"
 )
@@ -60,6 +62,138 @@ func packFiles(t *testing.T, e *env) []string {
 		names = append(names, en.Name())
 	}
 	return names
+}
+
+func newPackFileServer(t *testing.T) (*Server, *store.Store, *store.User) {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "packs.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	kid := addUser(t, st, "packkid", "Pack Kid", store.RoleManager, kidPW)
+	dir := filepath.Join(t.TempDir(), "packs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return &Server{cfg: Config{PackDir: dir}, store: st, log: slog.New(slog.DiscardHandler)}, st, kid
+}
+
+func packInput(sha256 string) store.NewPack {
+	return store.NewPack{
+		Name: "Race pack", Description: "test", Format: 46,
+		SHA1: strings.Repeat("a", 40), SHA256: sha256,
+		Size: 3, Files: 1, MaxBytes: 1 << 20,
+	}
+}
+
+func TestPackFiles_CleanupSurvivesCanceledRequest(t *testing.T) {
+	srv, _, _ := newPackFileServer(t)
+	sha256 := strings.Repeat("b", 64)
+	path, ok := srv.packPath(sha256)
+	if !ok {
+		t.Fatal("valid checksum did not make a pack path")
+	}
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	srv.dropPackFile(ctx, sha256)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("canceled request left an unused pack file: %v", err)
+	}
+}
+
+func TestPackFiles_DecisionAndImportAreSerialized(t *testing.T) {
+	srv, st, kid := newPackFileServer(t)
+	ctx := context.Background()
+	sha256 := strings.Repeat("c", 64)
+	in := packInput(sha256)
+	p, err := st.ImportPack(ctx, store.ActorOf(kid), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _ := srv.packPath(sha256)
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tmp, err := os.CreateTemp(srv.cfg.PackDir, "race-*.part")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.WriteString("new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmp.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	decisionPaused := make(chan struct{})
+	finishDecision := make(chan struct{})
+	clockReached := make(chan struct{})
+	releaseClock := make(chan struct{})
+	decisionDone := make(chan error, 1)
+	go func() {
+		_, err := srv.changePack(ctx, store.Actor{Name: "parent"}, p.ID, true,
+			func(ctx context.Context, actor store.Actor, id int64) (*store.Pack, error) {
+				out, err := st.DeclinePack(ctx, actor, id)
+				if err != nil {
+					return nil, err
+				}
+				st.SetClock(func() time.Time {
+					close(clockReached)
+					<-releaseClock
+					return time.Unix(100, 0)
+				})
+				close(decisionPaused)
+				<-finishDecision
+				return out, nil
+			})
+		decisionDone <- err
+	}()
+	<-decisionPaused
+
+	importDone := make(chan error, 1)
+	go func() {
+		_, err := srv.importPackFile(ctx, store.ActorOf(kid), tmpName, in)
+		importDone <- err
+	}()
+
+	serialized := true
+	select {
+	case <-clockReached:
+		// Without the file lifecycle lock, import renames its file and reaches
+		// the database while the decline is paused before deletion.
+		serialized = false
+		close(releaseClock)
+	case <-time.After(250 * time.Millisecond):
+	}
+	close(finishDecision)
+	if serialized {
+		select {
+		case <-clockReached:
+			close(releaseClock)
+		case <-time.After(2 * time.Second):
+			t.Fatal("import did not resume after the decision completed")
+		}
+	}
+	if err := <-decisionDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-importDone; err != nil {
+		t.Fatal(err)
+	}
+	if !serialized {
+		t.Fatal("pack import overlapped a decision that can delete its file")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "new" {
+		t.Fatalf("live re-import file = %q, %v", data, err)
+	}
+	if used, err := st.PackFileInUse(ctx, sha256); err != nil || !used {
+		t.Fatalf("re-import is not live: used=%v err=%v", used, err)
+	}
 }
 
 func TestPacks_ImportApproveLookRetire(t *testing.T) {

@@ -63,6 +63,9 @@ type Server struct {
 	assets   *assetSet
 	throttle *auth.Throttle
 	now      func() time.Time
+	// packFilesMu keeps a pack's database state and checksum-named file in
+	// step across imports, declines and retires.
+	packFilesMu sync.Mutex
 	// decoyHash is checked when a sign-in names no account.
 	decoyHash string
 
