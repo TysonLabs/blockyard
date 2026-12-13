@@ -29,6 +29,7 @@ const (
 	maxLineChars = 300
 	maxBatchChar = 12000
 	modelTimeout = 3 * time.Minute
+	ntfyTimeout  = 20 * time.Second
 	maxAnswer    = 1 << 20
 )
 
@@ -233,7 +234,7 @@ type Ntfy struct {
 // NewNtfy returns a notifier.
 func NewNtfy() *Ntfy {
 	return &Ntfy{HC: &http.Client{
-		Timeout:       20 * time.Second,
+		Timeout:       ntfyTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
@@ -253,7 +254,10 @@ func (n *Ntfy) Send(ctx context.Context, serverURL, topic, title, text string, p
 	req.Header.Set("Tags", tag)
 	resp, err := n.HC.Do(req)
 	if err != nil {
-		return fmt.Errorf("the notification server did not answer: %w", err)
+		// http.Client includes the request URL in transport errors. That URL
+		// ends with the ntfy topic, which is a password and must not reach the
+		// stored run error or the application log.
+		return errors.New("the notification server did not answer")
 	}
 	defer resp.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))

@@ -437,3 +437,22 @@ func TestModelAndNtfy_OverHTTP(t *testing.T) {
 		t.Error("no topic: no error")
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The topic is a password. Go's HTTP errors hold the request's address,
+// and the topic is in it: it must not reach the stored run or the log.
+func TestReview_NtfyTransportErrorDoesNotRevealTopic(t *testing.T) {
+	n := &Ntfy{HC: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("connection refused")
+	})}}
+	err := n.Send(context.Background(), "https://notify.example", "family-secret-topic", "title", "body", 3, "warning")
+	if err == nil || !strings.Contains(err.Error(), "notification server did not answer") {
+		t.Fatalf("transport error = %v", err)
+	}
+	if strings.Contains(err.Error(), "family-secret-topic") {
+		t.Fatalf("transport error reveals the notification topic: %v", err)
+	}
+}
