@@ -63,8 +63,12 @@ The gate is `make vet && make test && make build && make css-check`.
   keys. Close a key in `lockedProps`; never send a property from another place, and never
   give the image a variable for a key that is also a custom line.
 - **A pack is somebody else's file.** Only `internal/pack` reads a pack zip. Never unpack
-  one to disk, never serve an entry with a type taken from the pack, and never add a file
-  kind to `allowedExt` that a browser or an operating system would run.
+  one to disk, never serve an entry with a type taken from the pack, and never take a
+  kind out of `deniedExt`.
+- **The public file listener is the only door to the internet.** It serves approved pack
+  files by random name and nothing else. Never put a portal route, a page, a cookie or
+  anything that reads a request body on it. A new kind of public file needs its own
+  random name and its own "is this approved" check.
 - **Upload routes are listed in `uploads`.** A new one needs an entry there; the body is
   read only after the access check.
 - **Only a parent's approval puts a file in the add-on library**, and a server takes files

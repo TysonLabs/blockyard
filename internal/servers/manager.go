@@ -186,7 +186,7 @@ func (m *Manager) ContainerName(id int64) string {
 func (m *Manager) VolumeName(id int64) string { return m.ContainerName(id) + "-data" }
 
 // Spec builds the container for a server.
-func (m *Manager) Spec(sv *store.Server, set store.Settings, addons []*store.Addon, props store.ServerProps) runtime.Spec {
+func (m *Manager) Spec(sv *store.Server, set store.Settings, addons []*store.Addon, props store.ServerProps, pack *store.ServerPack) runtime.Spec {
 	env := []string{
 		"EULA=TRUE",
 		"TYPE=" + strings.ToUpper(string(sv.Kind)),
@@ -219,7 +219,7 @@ func (m *Manager) Spec(sv *store.Server, set store.Settings, addons []*store.Add
 	// Game settings. The image applies these lines to server.properties
 	// in order, after its own variables, and the last line of a key wins.
 	// PropertyLines ends with the keys that carry the parent's controls.
-	env = append(env, "CUSTOM_SERVER_PROPERTIES="+strings.Join(store.PropertyLines(props, set), "\n"))
+	env = append(env, "CUSTOM_SERVER_PROPERTIES="+strings.Join(store.PropertyLines(props, set, store.PackLinkFor(set, pack)), "\n"))
 	// Add-ons. The image makes the server's plugin or mod folder match
 	// this list exactly, so an empty list removes what was there. The
 	// names are built here from stored, validated fields.
@@ -436,6 +436,11 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 		m.log.Error("server game settings read failed", "server_id", id, "error", err)
 		return msgNoStart
 	}
+	pack, err := m.store.ServerPack(m.ctx, id)
+	if err != nil {
+		m.log.Error("server pack read failed", "server_id", id, "error", err)
+		return msgNoStart
+	}
 	// A container that still runs is stopped the slow way first, so
 	// Minecraft saves the world. Run would replace it by force.
 	m.setPhase(w, StatusStopping)
@@ -468,7 +473,7 @@ func (m *Manager) converge(id int64, restart bool, w *worker) string {
 	m.setPhase(w, StatusStarting)
 	rctx, cancel := context.WithTimeout(m.ctx, runTimeout)
 	defer cancel()
-	if err := m.rt.Run(rctx, m.Spec(sv, set, addons, props)); err != nil {
+	if err := m.rt.Run(rctx, m.Spec(sv, set, addons, props, pack)); err != nil {
 		m.log.Error("server start failed", "server_id", id, "error", err)
 		if errors.Is(err, runtime.ErrUnavailable) {
 			return msgNoRuntime

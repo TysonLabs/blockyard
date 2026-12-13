@@ -59,7 +59,15 @@
         <input id="public_host" name="public_host" type="text" value="{{$d.S.PublicHost}}" class="field font-mono" maxlength="253" autocomplete="off" autocapitalize="none" spellcheck="false">
       </div>
     </div>
-    <p class="field-help">Each new server gets the lowest free TCP port in this range{{if $d.PortLast}} (now {{$d.S.PortFirst}} to {{$d.PortLast}}){{end}}. Forward the whole range on your router once. The address is optional: the host name or IP address friends type. It is only shown on the server pages.</p>
+    <p class="field-help">Each new server gets the lowest free TCP port in this range{{if $d.PortLast}} (now {{$d.S.PortFirst}} to {{$d.PortLast}}){{end}}. Forward the whole range on your router once. The address is optional: the host name or IP address friends type. It is shown on the server pages, and players' games fetch texture packs from it.</p>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div>
+        <label for="files_port" class="field-label">File port</label>
+        <input id="files_port" name="files_port" type="number" min="0" max="65535" value="{{$d.FilesPort}}" class="field font-mono" required>
+      </div>
+    </div>
+    <p class="field-help">Players' games download a server's texture pack from this TCP port. 0 turns it off. To use it, set the address for friends above and forward this one port on your router. Only pack files from the library are served there, under long random names: never this portal. Do not forward the portal's own port.</p>
+    {{if $d.FilesError}}<p class="text-sm font-medium text-red-700 dark:text-red-400" role="alert">{{$d.FilesError}}</p>{{end}}
   </div>
 
   <div class="card space-y-4 p-5">
@@ -80,9 +88,9 @@
     <p class="field-help">A command block can run any command, also one that prints a line that looks like chat from somebody else.</p>
     <label class="flex items-start gap-2 text-sm text-slate-900 dark:text-white">
       <input type="checkbox" name="allow_resource_packs" value="1" class="mt-0.5 size-4 rounded border-slate-300 accent-emerald-600" {{if $d.S.AllowResourcePacks}}checked{{end}}>
-      <span>Allow resource packs.</span>
+      <span>Allow resource pack links.</span>
     </label>
-    <p class="field-help">A resource pack is a download link that the server offers to every player's game.</p>
+    <p class="field-help">Lets a server manager type any download link as a server's resource pack. A pack from the family library needs no switch: a parent approved it.</p>
     <div>
       <label for="image" class="field-label">Container image</label>
       <input id="image" name="image" type="text" value="{{$d.S.Image}}" class="field font-mono" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required>

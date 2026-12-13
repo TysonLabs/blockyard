@@ -176,13 +176,12 @@ To add a known setting, add a `Prop` to `PropCatalog`. To close a key, add it to
 
 ## Texture packs
 
-A resource pack is a zip that players' games download. This layer is the library only;
-no server uses a pack yet.
+A resource pack is a zip that players' games download. There is a library of packs, a
+server can offer one of them, and a public file listener hands the file out.
 
 - `internal/pack` checks a zip without unpacking it to disk: `pack.mcmeta` at the top
-  with a pack format, clean entry names, no file twice, the game's files under `assets/` or under an overlay
-  folder that `pack.mcmeta` names, only the kinds of file the game
-  reads (pictures, sounds, fonts, text), and limits on size and file count. It reads
+  with a pack format, clean entry names, no file twice, no file of a kind that a computer
+  runs (`deniedExt`), and limits on size and file count. It reads
   single entries with a size limit for the pack page.
 - `internal/store/packs.go` and table `packs` (migration `0006`) hold the library. A pack
   is `pending`, `approved`, `declined` or `retired`. `ImportPack` reads the sender's role
@@ -192,7 +191,35 @@ no server uses a pack yet.
 - `POST /packs` is the only upload route (`uploads` in `internal/web/server.go`). Its
   body is read after the access check, so a request without an account stores nothing.
 - `GET /packs/{id}/file` serves one picture or sound of a pack with a fixed content type,
-  `nosniff` and a sandboxing policy. Text files of a pack are listed, never served.
+  `nosniff` and a sandboxing policy. Other files of a pack are listed, never served.
+
+### A pack on a server
+
+- Table `server_packs` (migration `0007`) holds at most one library pack per server and
+  whether players must accept it. `store.SetServerPack` is the only writer.
+- `store.PackLinkFor` builds the link `http://<address for friends>:<file port>/p/<public
+  id>.zip`. It returns nothing when the address or the file port is not set.
+- `store.PropertyLines` takes that link and sets `resource-pack`, `resource-pack-sha1`
+  and `require-resource-pack` from it, in place of anything typed on the game settings
+  page. A library pack needs no parent's switch: a parent approved the pack itself.
+- Taking a pack out of the library takes it off every server.
+
+### The public file listener
+
+`internal/web/files.go`. It is a second `http.Server` with its own handler, on the port of
+the **File port** setting. It is the only part of Blockyard that is meant to be reached
+from the internet.
+
+- The whole of what it answers is `GET` or `HEAD /p/<32 hex>.zip` for a pack that is in
+  the library. Everything else is 404. It has no pages, cookies, forms or sign-in, and it
+  does not share the portal's mux.
+- The name in the link is `packs.public_id`: 16 random bytes, made at import.
+- It follows the setting while Blockyard runs (`FileServer.Apply`): saving the settings
+  opens, moves or closes it. A port that cannot be opened is shown on the settings page;
+  the portal runs without it.
+- At most 16 downloads run at one time, each for at most 30 minutes.
+- The link is plain `http`. The game accepts that, and the pack's SHA-1 goes to the game
+  over the game's own connection, so a changed file is refused by the game.
 
 ## Add-on library
 

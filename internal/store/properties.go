@@ -498,9 +498,12 @@ func propChanges(old, next ServerProps) []string {
 // so the order is: extra lines, known settings, locked keys. A gated
 // setting whose gate is closed is sent with its default.
 //
+// link, when not nil, is the server's library pack: it sets the three
+// resource pack settings, whatever was typed for them.
+//
 // A stored line that is closed now (the catalogue or the locks grew since
 // it was saved) is left out.
-func PropertyLines(sp ServerProps, set Settings) []string {
+func PropertyLines(sp ServerProps, set Settings, link *PackLink) []string {
 	var lines []string
 	extra := make([]string, 0, len(sp.Extra))
 	for k := range sp.Extra {
@@ -519,6 +522,18 @@ func PropertyLines(sp ServerProps, set Settings) []string {
 			v = p.Default
 		} else {
 			v = checked
+		}
+		// A library pack takes the place of a typed link. Blockyard built
+		// this link itself, so it needs no parent's switch.
+		if link != nil {
+			switch p.Key {
+			case "resource-pack":
+				v = link.URL
+			case "resource-pack-sha1":
+				v = link.SHA1
+			case "require-resource-pack":
+				v = strconv.FormatBool(link.Required)
+			}
 		}
 		lines = append(lines, p.Key+"="+v)
 	}

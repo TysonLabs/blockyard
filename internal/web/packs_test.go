@@ -221,9 +221,9 @@ func TestPacks_ImportApproveLookRetire(t *testing.T) {
 
 	// Files that are no pack are refused with the reason, and leave nothing.
 	for want, bad := range map[string][]byte{
-		"not a zip file":                  []byte("hello"),
-		"no pack.mcmeta":                  packZip(t, "assets/a.png", "x"),
-		"does not use: &#34;assets/x.exe": packZip(t, "pack.mcmeta", goodMeta, "assets/x.exe", "MZ"),
+		"not a zip file":                     []byte("hello"),
+		"no pack.mcmeta":                     packZip(t, "assets/a.png", "x"),
+		"another archive: &#34;assets/x.exe": packZip(t, "pack.mcmeta", goodMeta, "assets/x.exe", "MZ"),
 	} {
 		r := kid.upload("/packs", kid.csrf(), "Bad", "bad.zip", bad)
 		if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {

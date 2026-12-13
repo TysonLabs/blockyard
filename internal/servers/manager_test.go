@@ -764,7 +764,7 @@ func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
 	b := &store.Addon{ID: 9, AddonFile: store.AddonFile{Filename: "LuckPerms.jar", SHA512: strings.Repeat("cd", 64), Loader: store.LoaderPaper}}
 
 	paper := f.create("Paper", nil)
-	spec := f.mgr.Spec(paper, set, []*store.Addon{a, b}, store.ServerProps{})
+	spec := f.mgr.Spec(paper, set, []*store.Addon{a, b}, store.ServerProps{}, nil)
 	if got := envOf(spec)["PLUGINS"]; got != "/blockyard-addons/by7-LuckPerms.jar,/blockyard-addons/by9-LuckPerms.jar" {
 		t.Errorf("PLUGINS = %q", got)
 	}
@@ -775,7 +775,7 @@ func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
 	if _, has := envOf(spec)["MODS"]; has {
 		t.Error("a Paper server got a MODS list")
 	}
-	if v, has := envOf(f.mgr.Spec(paper, set, nil, store.ServerProps{}))["PLUGINS"]; !has || v != "" {
+	if v, has := envOf(f.mgr.Spec(paper, set, nil, store.ServerProps{}, nil))["PLUGINS"]; !has || v != "" {
 		t.Errorf("no add-ons: PLUGINS present %v, value %q; want present and empty", has, v)
 	}
 
@@ -784,11 +784,11 @@ func TestSpec_AddonsBecomeFilesAndAnExactList(t *testing.T) {
 		t.Fatal(err)
 	}
 	fabric := f.create("Fabric", func(in *store.ServerInput) { in.Kind = store.KindFabric })
-	if v, has := envOf(f.mgr.Spec(fabric, set, nil, store.ServerProps{}))["MODS"]; !has || v != "" {
+	if v, has := envOf(f.mgr.Spec(fabric, set, nil, store.ServerProps{}, nil))["MODS"]; !has || v != "" {
 		t.Errorf("Fabric: MODS present %v, value %q", has, v)
 	}
 	vanilla := f.create("Vanilla", func(in *store.ServerInput) { in.Kind = store.KindVanilla })
-	vs := f.mgr.Spec(vanilla, set, []*store.Addon{a}, store.ServerProps{})
+	vs := f.mgr.Spec(vanilla, set, []*store.Addon{a}, store.ServerProps{}, nil)
 	if _, p := envOf(vs)["PLUGINS"]; p || len(vs.Files) != 0 {
 		t.Errorf("a Vanilla server got add-ons: %+v", vs.Files)
 	}

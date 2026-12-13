@@ -83,11 +83,9 @@ The archive, the parent page, filters and watch words are built; see
 
 ### 6. Texture packs and files for friends
 
-The pack library (import, checks, a parent's approval) is built.
+The pack library, a pack on a server and the public file listener are built.
 
-- A public file listener: a second, small listener that serves only pack files and join
-  pages under long random names, never the portal. It needs one port forward.
-- Use a library pack on a server: Blockyard sets the pack's link and SHA-1 itself.
+- A warning when a pack's format does not fit the server's Minecraft version.
 - A join page per server for friends: the address, the Minecraft version and, for a
   Fabric server, a modpack file (`.mrpack`) that installs the server's mods from Modrinth.
 - A pack creator: paint block and item textures in the browser over the game's own, which
