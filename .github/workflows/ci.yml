@@ -42,3 +42,5 @@ jobs:
           node-version: 24
       - name: Compiled CSS is current
         run: make css-check
+      - name: Painter script tests
+        run: make test-js

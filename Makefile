@@ -1,4 +1,4 @@
-.PHONY: all vet test build css vendor css-check run clean
+.PHONY: all vet test test-js build css vendor css-check run clean
 
 VERSION := $(shell git describe --tags --always 2>/dev/null || echo dev)
 
@@ -10,6 +10,10 @@ vet:
 test:
 	sh deploy/macos/blockyard-host_test.sh
 	go test -race ./...
+
+# The painter's key handling, tested with Node's own test runner (no packages).
+test-js:
+	node --test tools/creator_keys_test.cjs
 
 build:
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/blockyard ./cmd/blockyard

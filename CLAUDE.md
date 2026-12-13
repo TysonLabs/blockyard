@@ -25,7 +25,8 @@ make vendor     # re-copy Alpine, Inter and the icon partials; commit the result
 make css-check  # fails when the committed tw.css is stale
 ```
 
-The gate is `make vet && make test && make build && make css-check`.
+The gate is `make vet && make test && make build && make css-check && make test-js`.
+`make test-js` runs the painter's key tests with Node (`tools/creator_keys_test.cjs`).
 
 ## Rules
 
