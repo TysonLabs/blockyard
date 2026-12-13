@@ -426,12 +426,36 @@ func (s *Store) SaveServerProperties(ctx context.Context, actor Actor, serverID 
 		if _, err := tx.ExecContext(ctx, "UPDATE servers SET updated_at = ? WHERE id = ?", now, serverID); err != nil {
 			return err
 		}
-		detail := strings.Join(changes, "; ")
-		if len(detail) > 900 {
-			detail = detail[:900] + " ..."
+		// Every change is in the audit log. A long list goes into more
+		// than one row, so no row is too long to read and nothing is cut.
+		for _, detail := range auditChunks(changes, 900) {
+			if err := audit(ctx, tx, now, actor, "server.game_settings", auditTarget(sv.ID, sv.Name), detail); err != nil {
+				return err
+			}
 		}
-		return audit(ctx, tx, now, actor, "server.game_settings", auditTarget(sv.ID, sv.Name), detail)
+		return nil
 	})
+}
+
+// auditChunks joins the changes with "; " into strings of about limit
+// bytes. A change is never split or left out.
+func auditChunks(changes []string, limit int) []string {
+	var out []string
+	cur := ""
+	for _, c := range changes {
+		if cur != "" && len(cur)+2+len(c) > limit {
+			out = append(out, cur)
+			cur = ""
+		}
+		if cur != "" {
+			cur += "; "
+		}
+		cur += c
+	}
+	if cur != "" {
+		out = append(out, cur)
+	}
+	return out
 }
 
 // propChanges lists what differs, as "key: old -> new", sorted by key.
@@ -460,7 +484,7 @@ func propChanges(old, next ServerProps) []string {
 		bv, bok := b[k]
 		switch {
 		case aok && !bok:
-			out = append(out, k+": removed")
+			out = append(out, fmt.Sprintf("%s: %q -> removed", k, av))
 		case av != bv || !aok:
 			out = append(out, fmt.Sprintf("%s: %q -> %q", k, av, bv))
 		}

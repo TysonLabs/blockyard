@@ -222,3 +222,37 @@ func TestProps_GatesOpenAndClose(t *testing.T) {
 		t.Errorf("changing a gated value with the gate closed: %v", why)
 	}
 }
+
+// A save with many changes keeps every one of them in the audit log.
+func TestProps_LongChangeListIsAuditedInFull(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	acceptEULA(t, s, nil)
+	kid := Actor{Name: "kiddo"}
+	sv, _ := s.CreateServer(ctx, kid, input("Survival"))
+	extra := map[string]string{}
+	for i := 0; i < MaxExtraProps; i++ {
+		extra["key-"+itoa(int64(i))] = strings.Repeat("v", 200)
+	}
+	if err := s.SaveServerProperties(ctx, kid, sv.ID, map[string]string{"pvp": "false"}, extra); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveServerProperties(ctx, kid, sv.ID, nil, map[string]string{"key-1": "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, _ := s.ListAudit(ctx, 0, 200)
+	all, n := "", 0
+	for _, r := range rows {
+		if r.Action == "server.game_settings" {
+			all += r.Detail + "\n"
+			n++
+			if len(r.Detail) > 1200 {
+				t.Errorf("an audit row is %d bytes long", len(r.Detail))
+			}
+		}
+	}
+	if n < 3 || !strings.Contains(all, `pvp: "true" -> "false"`) || !strings.Contains(all, `key-59: "" -> "`+strings.Repeat("v", 200)+`"`) ||
+		!strings.Contains(all, `key-0: "`+strings.Repeat("v", 200)+`" -> removed`) {
+		t.Fatalf("%d audit rows do not hold every change", n)
+	}
+}
