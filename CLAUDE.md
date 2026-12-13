@@ -65,6 +65,13 @@ The gate is `make vet && make test && make build && make css-check`.
 - **A pack is somebody else's file.** Only `internal/pack` reads a pack zip. Never unpack
   one to disk, never serve an entry with a type taken from the pack, and never take a
   kind out of `deniedExt`.
+- **A creator pack holds only what Blockyard wrote.** A painted picture is stored after
+  `pack.CleanPNG` and only at a path of the chosen version's game file. That is why a
+  built pack needs no parent's approval. Never put a browser's bytes, a file name from a
+  request or any other kind of file into a build.
+- **The game's pictures are Mojang's.** `internal/vanilla` fetches them on the host and
+  checks Mojang's checksums. Never commit a game picture, also not as test data, and
+  never fetch a game file from another host.
 - **The public file listener is the only door to the internet.** It serves approved pack
   files by random name and nothing else. Never put a portal route, a page, a cookie or
   anything that reads a request body on it. A new kind of public file needs its own

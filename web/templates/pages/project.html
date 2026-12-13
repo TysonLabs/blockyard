@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$p := $d.P}}
+<nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb"><a href="/creator" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Pack creator</a> / {{$p.Name}}</nav>
+<div class="flex flex-wrap items-end justify-between gap-3">
+  <div class="min-w-0">
+    <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{$p.Name}}</h1>
+    <p class="text-sm font-medium text-slate-500 dark:text-slate-400">For Minecraft {{$p.Version}}. {{$p.Painted}} painted {{if eq $p.Painted 1}}picture{{else}}pictures{{end}}. Select a picture to paint it.</p>
+  </div>
+  <div class="flex shrink-0 flex-wrap gap-2">
+    <form method="post" action="/creator/{{$p.ID}}/delete" data-confirm data-confirm-ok="Delete?">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-secondary">{{template "icon-trash" "size-4"}} Delete</button>
+    </form>
+    {{if $p.PackID}}<a href="/packs/{{$p.PackID}}" class="btn-secondary">Last build</a>{{end}}
+    <form method="post" action="/creator/{{$p.ID}}/build">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="btn-primary" {{if not $p.Painted}}disabled{{end}}>{{template "icon-cube" "size-4"}} Build the pack</button>
+    </form>
+  </div>
+</div>
+
+{{template "form-error" .Error}}
+
+<div class="card p-5">
+  <p class="text-sm text-slate-600 dark:text-slate-400">"Build the pack" puts your painted pictures into the library as a texture pack. Then choose the pack on a server page. A new build takes the place of the last one on every server that uses it, from that server's next start.</p>
+</div>
+
+<div class="card overflow-hidden" data-tiles>
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+    <div class="flex flex-wrap gap-2" role="group" aria-label="Kind of picture">
+      <a href="/creator/{{$p.ID}}?kind=block" class="{{if eq $d.Kind "block"}}btn-primary{{else}}btn-secondary{{end}}" {{if eq $d.Kind "block"}}aria-current="page"{{end}}>Blocks ({{$d.Blocks}})</a>
+      <a href="/creator/{{$p.ID}}?kind=item" class="{{if eq $d.Kind "item"}}btn-primary{{else}}btn-secondary{{end}}" {{if eq $d.Kind "item"}}aria-current="page"{{end}}>Items ({{$d.Items}})</a>
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300"><input type="checkbox" data-tiles-painted class="size-4 rounded border-slate-300 text-emerald-600 dark:border-slate-600"> Painted only</label>
+      <label for="find" class="sr-only">Find a picture</label>
+      <input id="find" type="search" data-tiles-find class="field w-48" placeholder="Find: stone, sword…" autocomplete="off">
+    </div>
+  </div>
+  <ul class="grid grid-cols-4 gap-2 p-5 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-12">
+    {{range $d.Tiles}}
+    <li id="{{.T.Name}}" data-tile="{{.T.Name}}" {{if .Painted}}data-painted{{end}}>
+      <a href="/creator/{{$p.ID}}/paint?path={{.T.Path}}" class="group relative block rounded-lg border p-1 hover:border-emerald-500 {{if .Painted}}border-emerald-500 bg-emerald-50 dark:bg-emerald-950{{else}}border-slate-200 dark:border-slate-700{{end}}" title="{{.T.Name}}{{if .Painted}} (painted){{end}}">
+        <img src="/creator/{{$p.ID}}/texture?path={{.T.Path}}{{if .Painted}}&amp;v={{.Stamp}}{{end}}" alt="" width="{{.T.W}}" height="{{.T.H}}" loading="lazy" class="aspect-square w-full rounded bg-slate-100 object-contain [image-rendering:pixelated] dark:bg-slate-800">
+        <span class="mt-1 block truncate text-center text-[11px] font-medium text-slate-600 dark:text-slate-400">{{.T.Name}}</span>
+      </a>
+    </li>
+    {{end}}
+  </ul>
+  <p class="hidden px-5 pb-5 text-sm text-slate-600 dark:text-slate-400" data-tiles-none>No picture has that name.</p>
+  {{if $d.Skipped}}<p class="field-help border-t border-slate-100 px-5 py-3 dark:border-slate-800">{{$d.Skipped}} pictures of this kind are not shown: moving pictures and large ones, which the painter does not open yet.</p>{{end}}
+</div>
+<script defer src="{{asset "js/creator.js"}}"></script>
+{{end}}

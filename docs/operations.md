@@ -269,6 +269,33 @@ If a pack is refused, the message names the reason. The common ones:
 - The zip holds a file the game does not use (for example `.DS_Store` or a `.psd`).
   Take it out and zip again.
 
+### Make a pack in the creator
+
+**Pack creator** in the menu makes a texture pack from pictures you paint.
+
+1. Type a name and choose the Minecraft version of the server the pack is for.
+2. Select **Start**. The first pack for a version takes up to a minute: Blockyard gets
+   that version's pictures from Mojang. The host needs internet access for this step.
+3. Select a block or item picture. Use **Find** to search by name.
+4. Paint it. **Pencil** paints a square, **Eraser** makes it see-through, **Fill** paints
+   an area, **Pick** takes a colour from the picture. **Undo** takes back a step.
+5. Select **Save**. The picture now has a green border on the pack's page.
+6. Select **Build the pack**. The pack goes into the library.
+7. Choose the pack on a server page (see below) and restart the server.
+
+To change the pack later, paint more pictures and select **Build the pack** again. The
+new build takes the place of the last one on every server that uses it, from that
+server's next start. Players get the new pictures when they join again.
+
+**Remove my picture** on a picture's page brings the game's own picture back.
+**Delete** removes the pack from the creator. A pack that was built stays in the library.
+
+Moving pictures (water, lava, fire) and large pictures are not offered yet.
+
+The game files are kept in the `vanilla` folder of the data directory, up to 45 MB a
+version. You can delete that folder while Blockyard is stopped. Blockyard fetches a
+version again when a pack needs it.
+
 ### Use a pack on a server
 
 One-time setup (parent), in **Settings**, part **Network**:
@@ -327,6 +354,9 @@ Notes:
   server page then shows a problem; remove the add-on and start again.
 - Blockyard needs to reach `api.modrinth.com` and `cdn.modrinth.com` from the host. The
   library that is already there works without them.
+- The pack creator needs to reach `piston-meta.mojang.com` and `piston-data.mojang.com`
+  the first time a Minecraft version is used. Versions that were used before work
+  without them.
 - If the server page says a library file is missing on the host, take the add-on out of
   the library and approve a new request for it.
 

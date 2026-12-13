@@ -1,0 +1,69 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$p := $d.P}}
+{{$t := $d.T}}
+<nav class="text-sm text-slate-500 dark:text-slate-400" aria-label="Breadcrumb"><a href="/creator" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">Pack creator</a> / <a href="/creator/{{$p.ID}}?kind={{$t.Kind}}#{{$t.Name}}" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{{$p.Name}}</a> / {{$t.Name}}</nav>
+<div>
+  <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">{{$t.Name}} {{if $d.Painted}}<span class="pill pill-success">Painted</span>{{end}}</h1>
+  <p class="text-sm font-medium text-slate-500 dark:text-slate-400">A {{$t.Kind}} picture, {{$t.W}} by {{$t.H}} squares. Paint it, then save.</p>
+</div>
+
+{{template "form-error" .Error}}
+
+<div class="card p-5" data-paint data-w="{{$t.W}}" data-h="{{$t.H}}"
+  data-src="/creator/{{$p.ID}}/texture?path={{$t.Path}}&amp;v={{$d.Stamp}}"
+  data-orig="/creator/{{$p.ID}}/texture?path={{$t.Path}}&amp;orig=1">
+  <p class="hidden text-sm font-medium text-red-700 dark:text-red-400" data-paint-failed>The picture could not be loaded. Load the page again.</p>
+  <div class="flex flex-col gap-6 lg:flex-row">
+    <div class="min-w-0 grow">
+      <canvas data-paint-canvas class="mx-auto block w-full max-w-[36rem] touch-none cursor-crosshair rounded-lg border border-slate-300 [image-rendering:pixelated] dark:border-slate-600" width="16" height="16" aria-label="The picture, enlarged. Paint with the mouse or a finger."></canvas>
+    </div>
+    <div class="w-full shrink-0 space-y-5 lg:w-72">
+      <div>
+        <h2 class="field-label">Tool</h2>
+        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Tool">
+          <button type="button" class="btn-secondary aria-pressed:border-emerald-600 aria-pressed:bg-emerald-600 aria-pressed:text-white" data-tool="pencil" aria-pressed="true">{{template "icon-pencil" "size-4"}} Pencil</button>
+          <button type="button" class="btn-secondary aria-pressed:border-emerald-600 aria-pressed:bg-emerald-600 aria-pressed:text-white" data-tool="eraser" aria-pressed="false">Eraser</button>
+          <button type="button" class="btn-secondary aria-pressed:border-emerald-600 aria-pressed:bg-emerald-600 aria-pressed:text-white" data-tool="fill" aria-pressed="false">{{template "icon-paint-brush" "size-4"}} Fill</button>
+          <button type="button" class="btn-secondary aria-pressed:border-emerald-600 aria-pressed:bg-emerald-600 aria-pressed:text-white" data-tool="pick" aria-pressed="false">{{template "icon-eye-dropper" "size-4"}} Pick</button>
+        </div>
+        <p class="field-help mt-2">Eraser makes a square see-through. Pick takes the colour of a square.</p>
+      </div>
+      <div>
+        <label for="colour" class="field-label">Colour</label>
+        <input id="colour" type="color" data-paint-colour value="#39bd95" class="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-800">
+        <p class="field-label mt-3">Colours of this picture</p>
+        <div class="flex flex-wrap gap-1" data-paint-palette aria-label="Colours of this picture"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" class="btn-secondary" data-paint-undo disabled>{{template "icon-arrow-uturn-left" "size-4"}} Undo</button>
+        <button type="button" class="btn-secondary" data-paint-redo disabled>{{template "icon-arrow-uturn-right" "size-4"}} Redo</button>
+        <button type="button" class="btn-secondary col-span-2" data-paint-orig>Start again from the game's picture</button>
+      </div>
+      <div>
+        <h2 class="field-label">In the game</h2>
+        <canvas data-paint-preview class="rounded-lg border border-slate-300 bg-slate-200 [image-rendering:pixelated] dark:border-slate-600 dark:bg-slate-700" width="48" height="48" aria-label="The picture side by side, as blocks show it"></canvas>
+        <p class="field-help mt-2">Nine side by side, the way blocks stand next to each other.</p>
+      </div>
+    </div>
+  </div>
+  <div class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-5 dark:border-slate-800">
+    <form method="post" action="/creator/{{$p.ID}}/paint" data-paint-form>
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="path" value="{{$t.Path}}">
+      <input type="hidden" name="png" value="">
+      <button type="submit" class="btn-primary">{{template "icon-check" "size-4"}} Save</button>
+    </form>
+    <a href="/creator/{{$p.ID}}?kind={{$t.Kind}}#{{$t.Name}}" class="btn-secondary">Cancel</a>
+    {{if $d.Painted}}
+    <form method="post" action="/creator/{{$p.ID}}/paint" data-confirm data-confirm-ok="Remove?">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <input type="hidden" name="path" value="{{$t.Path}}">
+      <input type="hidden" name="reset" value="1">
+      <button type="submit" class="btn-secondary">Remove my picture</button>
+    </form>
+    {{end}}
+  </div>
+</div>
+<script defer src="{{asset "js/creator.js"}}"></script>
+{{end}}
